@@ -2,6 +2,7 @@ package com.kilon.agentvscreen.ui
 
 import com.kilon.agentvscreen.S
 import android.content.Context
+import android.graphics.Rect
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,8 +46,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kilon.agentvscreen.cmd.El
+import com.kilon.agentvscreen.cmd.FieldCapture
+import com.kilon.agentvscreen.cmd.FieldMatch
 import com.kilon.agentvscreen.cmd.Teach
 import com.kilon.agentvscreen.core.BackgroundOperation
+import com.kilon.agentvscreen.core.BackgroundOperation.ActionError
 import com.kilon.agentvscreen.host.UserAsk
 import com.kilon.agentvscreen.tr
 import org.json.JSONObject
@@ -61,6 +66,80 @@ import org.json.JSONObject
  *  - teach: 去示范 → 准备 (the user has the screen, nothing is written down) → 开始示范 → 撤掉上一步 / 暂停 / 完成.
  *  - "说一句" on every card: the user's own words go back instead (USER_FEEDBACK), for a wrong question or lesson.
  */
+
+/** Brand-aligned highlight colours for the 3-step field selection: value (green), label (blue), page marker (orchid). */
+internal val fieldInk = listOf(Palette.takeover, Palette.standby, Palette.asking)
+
+internal fun fieldBounds(start: Offset, end: Offset, w: Int, h: Int, frameW: Int, frameH: Int): Rect {
+    fun x(point: Offset) = (point.x * frameW / w).toInt().coerceIn(0, frameW - 1)
+    fun y(point: Offset) = (point.y * frameH / h).toInt().coerceIn(0, frameH - 1)
+    return Rect(minOf(x(start), x(end)), minOf(y(start), y(end)),
+        maxOf(x(start), x(end)) + 1, maxOf(y(start), y(end)) + 1)
+}
+
+/**
+ * State for answering `ask --field` directly on the single screen page (same live/frozen paradigm as [MarkState]):
+ * the user can scroll the screen into place ("先滑过去"), freeze and pick value → label → page marker right on the
+ * screen's framed picture, undo one step, refresh, or message the agent ("说一句").
+ */
+internal class FieldMarkState {
+    var capture by mutableStateOf<FieldCapture?>(null)
+    var picked by mutableStateOf<List<El>>(emptyList())
+    var match by mutableStateOf<FieldMatch?>(null)
+    var loading by mutableStateOf(false)
+    var problem by mutableStateOf<String?>(null)
+    /** The user is moving the background screen to bring the target row into view before freezing. */
+    var finding by mutableStateOf(false)
+    var forId = -1
+    var nonce by mutableStateOf(0)
+    var sendPending by mutableStateOf(false)
+
+    fun reset(id: Int) {
+        if (forId != id) {
+            forId = id
+            capture = null
+            picked = emptyList()
+            match = null
+            loading = false
+            problem = null
+            finding = false
+            sendPending = false
+            nonce++
+        }
+    }
+
+    fun clearPicks() {
+        picked = emptyList()
+        match = null
+        problem = null
+    }
+
+    fun undoPick() {
+        if (picked.isEmpty()) return
+        picked = picked.dropLast(1)
+        match = null
+        problem = null
+    }
+
+    fun requestRead(sendAfter: Boolean = false) {
+        if (loading) return
+        sendPending = sendAfter
+        nonce++
+    }
+
+    fun onBounds(bounds: Rect) {
+        val image = capture ?: return
+        if (loading || match != null) return
+        try {
+            val cell = image.page.pick(bounds)
+            if (picked.size == 2) match = image.page.select(picked[0], picked[1], cell)
+            picked = picked + cell
+            problem = null
+        } catch (e: ActionError) {
+            problem = e.message
+        }
+    }
+}
 
 /** Marks on the live picture while answering point / area (picture coordinates; the page turns them into the screen's). */
 internal class MarkState {
@@ -85,7 +164,8 @@ internal fun feedback(ctx: Context, a: UserAsk.Ask, text: String) =
 internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, prep: Boolean, steps: Int, paused: Boolean, takenOver: Boolean,
                          mark: MarkState, send: (() -> JSONObject?), modifier: Modifier = Modifier,
                          /** 1.4.0-beta7: fold into a ball the user can drag aside / move the card to the other edge (lost when the pages merged). */
-                         onFold: (() -> Unit)? = null, onMove: (() -> Unit)? = null, atBottom: Boolean = false, startSaying: Boolean = false) {
+                         onFold: (() -> Unit)? = null, onMove: (() -> Unit)? = null, atBottom: Boolean = false, startSaying: Boolean = false,
+                         fieldMark: FieldMarkState? = null) {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(true) }
     var saying by remember(a?.id, startSaying) { mutableStateOf(startSaying) }
@@ -189,6 +269,70 @@ internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, p
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Say(Modifier.weight(1f)) { saying = true }
+                    Skip { UserAsk.answer(ctx, a.id, false) }
+                }
+            }
+            kind == UserAsk.Kind.FIELD && fieldMark != null -> {
+                fieldMark.reset(a.id)
+                val result = fieldMark.match
+                val stepHint = when {
+                    fieldMark.finding -> tr(S.screen_request_bring_the_target_into_view)
+                    result != null -> tr(S.field_preview, result.page.text, result.label.text)
+                    fieldMark.picked.size == 0 -> tr(S.field_value)
+                    fieldMark.picked.size == 1 -> tr(S.field_label, fieldMark.picked[0].text)
+                    else -> tr(S.field_page, fieldMark.picked[1].text)
+                }
+                if (result != null && !fieldMark.finding) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Glass.darkChip)
+                        .border(1.dp, Palette.takeover.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(result.value.text, color = Palette.takeover, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(stepHint, color = Color(0xCCFFFFFF), fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(tr(S.field_consent), color = Color(0x99FFFFFF), fontSize = 11.5.sp, lineHeight = 16.sp)
+                    }
+                } else {
+                    Text(stepHint, color = if (fieldMark.finding) Color(0x99FFFFFF) else fieldInk[fieldMark.picked.size.coerceAtMost(2)],
+                        fontSize = 12.5.sp, lineHeight = 18.sp)
+                }
+                fieldMark.problem?.let { err ->
+                    Text(err, color = Palette.stopped, fontSize = 12.sp, lineHeight = 17.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (fieldMark.finding) {
+                        GlassPill(tr(S.screen_request_return_to_mark), true, 1f, Modifier.weight(1f)) {
+                            fieldMark.finding = false
+                            fieldMark.clearPicks()
+                            if (BackgroundOperation.state.value.takeoverSessionId != null) BackgroundOperation.userResume()
+                            fieldMark.requestRead(sendAfter = false)
+                        }
+                    } else if (result != null) {
+                        GlassPill(tr(S.ask_activity_send), true, 1f, Modifier.weight(1f)) {
+                            fieldMark.requestRead(sendAfter = true)
+                        }
+                        GlassPill(tr(S.field_read), false, 1f) { fieldMark.requestRead(sendAfter = false) }
+                        GlassPill(tr(S.field_undo_pick), false, 1f) { fieldMark.undoPick() }
+                    } else {
+                        GlassPill(tr(S.field_read), fieldMark.capture == null, 1f, Modifier.weight(1f)) {
+                            fieldMark.requestRead(sendAfter = false)
+                        }
+                        if (fieldMark.picked.isNotEmpty()) {
+                            GlassPill(tr(S.field_undo_pick), false, 1f) { fieldMark.undoPick() }
+                        } else {
+                            GlassPill(tr(S.screen_request_move_there_first), false, 1f) {
+                                fieldMark.finding = true
+                                fieldMark.clearPicks()
+                                BackgroundOperation.beginTakeover(session)
+                            }
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Say(Modifier.weight(1f)) { saying = true }
+                    if (!fieldMark.finding && fieldMark.picked.size > 1) {
+                        Text(tr(S.field_reset), color = Color(0x99FFFFFF), fontSize = 12.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable { fieldMark.clearPicks() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
                     Skip { UserAsk.answer(ctx, a.id, false) }
                 }
             }

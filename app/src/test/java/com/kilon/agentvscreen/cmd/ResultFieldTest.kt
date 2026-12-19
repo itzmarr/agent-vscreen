@@ -428,4 +428,69 @@ class ResultFieldTest {
             assertNull(UserAsk.nextExpiryAt)
         }
     }
+
+    @Test fun verticalCardLayoutsPrefixCurrencyAndTolerantLabelsWorkWithoutWeakeningNumericChecks() {
+        // Vertical BELOW (Settings / KPI card: label on top, value directly underneath)
+        val header = cell("电池", 40, 40)
+        val lbl = cell("电池容量", 40, 200)
+        val num = cell("4850mAh", 40, 260)
+        val pBelow = FieldPage(activity, listOf(header, lbl, num), 20, 1000)
+        val mBelow = pBelow.select(num, lbl, header)
+        assertEquals(FieldLayout.BELOW, mBelow.rule.layout)
+        val updatedBelow = FieldPage(activity, listOf(header, lbl, cell("4900mAh", 40, 260)), 21, 2000).resolve(mBelow.rule)
+        assertEquals("4900mAh", updatedBelow.value.text)
+
+        // Vertical ABOVE (AccuBattery ring: big 72% above caption "电池剩余")
+        val bigPct = cell("72%", 200, 180)
+        val caption = cell("电池剩余", 200, 250)
+        val pAbove = FieldPage(activity, listOf(header, bigPct, caption), 22, 3000)
+        val mAbove = pAbove.select(bigPct, caption, header)
+        assertEquals(FieldLayout.ABOVE, mAbove.rule.layout)
+        val updatedAbove = FieldPage(activity, listOf(header, cell("71%", 200, 180), caption), 23, 4000).resolve(mAbove.rule)
+        assertEquals("71%", updatedAbove.value.text)
+
+        // Prefix currency and compound units parse cleanly while locale-ambiguous strings stay text.
+        assertEquals(12.5, FieldValue.parse("¥12.50").number!!, 0.0)
+        assertEquals("¥", FieldValue.parse("¥12.50").unit)
+        assertEquals(9.99, FieldValue.parse("$9.99").number!!, 0.0)
+        assertEquals("°C", FieldValue.parse("36.5°C").unit)
+        assertEquals("%/h", FieldValue.parse("12%/h").unit)
+
+        // Pure text labels tolerate edge punctuation ("存储 >" vs "存储"), but numeric disagreements still fail.
+        assertTrue(fieldWordsAgree("存储", "存储 >"))
+        assertTrue(fieldWordsAgree("Battery", "battery:"))
+        assertFalse(fieldWordsAgree("18%", "8%"))
+        assertFalse(fieldWordsAgree("18°C", "18%"))
+    }
+
+    @Test fun secureWindowInIgnoresTrailingHidingSystemAlertWindowsSectionFromOtherDisplays() {
+        // Reproduces the Android 14/17 Q1 blocker: FullscreenActivity on display 0 has BOTH FLAG_SECURE and
+        // HIDE_NON_SYSTEM_OVERLAY_WINDOWS, while Settings on virtual display 3 has HIDE_NON_SYSTEM_OVERLAY_WINDOWS.
+        // Android prints both under "Hiding System Alert Windows:" as "#0 / #1" without "Window #" headers.
+        val dump = """
+          Window #14 Window{aaa u0 com.kilon.agentvscreen/com.kilon.agentvscreen.ui.FullscreenActivity}:
+            mDisplayId=0 rootTaskId=10
+            fl=LAYOUT_IN_SCREEN SECURE HARDWARE_ACCELERATED
+            mViewVisibility=0x0
+          Window #15 Window{bbb u0 com.android.settings/com.android.settings.Settings}:
+            mDisplayId=3 rootTaskId=24
+            fl=LAYOUT_IN_SCREEN SPLIT_TOUCH HARDWARE_ACCELERATED
+            mViewVisibility=0x0
+
+          Hiding System Alert Windows:
+          #0 Window{aaa u0 com.kilon.agentvscreen/com.kilon.agentvscreen.ui.FullscreenActivity}:
+            mDisplayId=0 rootTaskId=10
+            fl=LAYOUT_IN_SCREEN SECURE HARDWARE_ACCELERATED
+            mViewVisibility=0x0
+          #1 Window{bbb u0 com.android.settings/com.android.settings.Settings}:
+            mDisplayId=3 rootTaskId=24
+            fl=LAYOUT_IN_SCREEN SPLIT_TOUCH HARDWARE_ACCELERATED
+            mViewVisibility=0x0
+          mGlobalConfiguration={}
+        """.trimIndent()
+        assertFalse("Display 3 Settings must NOT inherit SECURE from Display 0 FullscreenActivity",
+            com.kilon.agentvscreen.core.PictureFeed.secureWindowIn(dump, 3))
+        assertTrue("Display 0 FullscreenActivity itself IS secure",
+            com.kilon.agentvscreen.core.PictureFeed.secureWindowIn(dump, 0))
+    }
 }

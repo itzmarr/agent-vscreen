@@ -15,22 +15,42 @@ import kotlin.math.abs
  * [between] counts the standalone lines (section headings) between the page marker and the label when
  * the field was chosen; a heading that appears between them later means the label now belongs to
  * another section. Rules saved by 2.1.0 alphas did not record it (null). */
+internal enum class FieldLayout(val key: String) {
+    BESIDE("beside"),
+    BELOW("below"),
+    ABOVE("above");
+
+    companion object {
+        fun of(key: String?): FieldLayout = entries.firstOrNull { it.key == key } ?: BESIDE
+    }
+}
+
 internal data class FieldRule(
     val activity: String, val page: String, val label: String, val numeric: Boolean, val unit: String,
     val between: Int? = null,
+    val layout: FieldLayout = FieldLayout.BESIDE,
 )
 
 internal class FieldValue private constructor(val raw: String, val number: Double?, val unit: String) {
     companion object {
         // Deliberately narrow. A date, range, room number, localized decimal or ambiguous grouping
         // stays text. Never strip arbitrary characters to turn an error message into a number.
-        private val decimal = Regex("""([+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?)\s*([\p{L}%℃°]*)""")
+        private val suffixDecimal = Regex("""([+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?)\s*([\p{L}%℃°](?:[\p{L}%℃°/·]{0,7})?)?""")
+        private val prefixCurrency = Regex("""([¥$€£])\s*([+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?)""")
         fun parse(text: String): FieldValue {
-            val parts = decimal.matchEntire(text)
-            if (parts != null) {
-                val (_, literal, unit) = parts.groupValues
+            prefixCurrency.matchEntire(text)?.let { parts ->
+                val (_, cur, literal) = parts.groupValues
                 val number = literal.toDoubleOrNull()
-                if (unit.length <= 8 && literal.count(Char::isDigit) <= 15 && number != null && number.isFinite())
+                if (literal.count(Char::isDigit) <= 15 && number != null && number.isFinite())
+                    return FieldValue(text, number, cur)
+            }
+            val parts = suffixDecimal.matchEntire(text)
+            if (parts != null) {
+                val literal = parts.groupValues[1]
+                val unit = parts.groupValues[2]
+                val number = literal.toDoubleOrNull()
+                if (unit.length <= 8 && !unit.startsWith('/') && !unit.endsWith('/') &&
+                    literal.count(Char::isDigit) <= 15 && number != null && number.isFinite())
                     return FieldValue(text, number, unit)
             }
             return FieldValue(text, null, "")
@@ -74,9 +94,29 @@ private val El.privateField: Boolean
 
 private fun fieldMask(b: Rect) = El(0, "", Rect(b), true, kind = ElKind.NO_TEXT, password = true)
 
+private val DECORATIVE_EDGE = Regex("""^[:：·•›>‹<\-|]+|[:：·•›>‹<\-|]+$""")
+
+/**
+ * Agreement between a tree node and OCR words at the same box:
+ * - Numeric cells (any digit in either text) require exact agreement after whitespace removal so a lagging
+ *   accessibility number, sign, or unit never overrides what is actually drawn.
+ * - Pure text labels tolerate case and edge punctuation differences (e.g. "存储 >" or "电量:") so real UI
+ *   labels are not needlessly masked out.
+ */
+internal fun fieldWordsAgree(treeText: String, drawnText: String): Boolean {
+    val t = ScreenText.clean(treeText, maxLen = 0).filterNot(Char::isWhitespace)
+    val d = ScreenText.clean(drawnText, maxLen = 0).filterNot(Char::isWhitespace)
+    if (t.isEmpty() || d.isEmpty()) return false
+    if (t == d) return true
+    if (t.any(Char::isDigit) || d.any(Char::isDigit)) return false
+    val nt = DECORATIVE_EDGE.replace(t, "").lowercase(java.util.Locale.ROOT)
+    val nd = DECORATIVE_EDGE.replace(d, "").lowercase(java.util.Locale.ROOT)
+    return nt.isNotEmpty() && nt == nd
+}
+
 internal fun fieldElements(height: Int, nodes: List<El>, ocr: List<VScreenOcr.Item>?, pkg: String? = null): List<El> {
     // Without the drawn words nothing can be cross-checked; never fall back to the tree alone.
-    if (ocr == null) throw ActionError("NO_FRAME", tr(S.field_unavailable))
+    if (ocr == null) throw ActionError("OCR_DOWN", VScreenOcr.downLine(null) ?: tr(S.field_unavailable))
     // Another app's window (a system dialog, a floating bubble) is never part of the page.
     val masks = nodes.filter { it.privateField || (pkg != null && it.pkg != null && it.pkg != pkg) }
     fun allowed(b: Rect) = !b.isEmpty && b.top >= 0 && b.bottom <= height &&
@@ -101,8 +141,8 @@ internal fun fieldElements(height: Int, nodes: List<El>, ocr: List<VScreenOcr.It
             b.contains(word.box.centerX(), word.box.centerY()) || word.box.contains(b.centerX(), b.centerY())
         }
         if (drawn.isEmpty()) return@filter false
-        val visual = drawn.sortedBy { it.box.left }.joinToString("") { it.text }.filterNot(Char::isWhitespace)
-        val same = visual == ScreenText.clean(node.text, maxLen = 0).filterNot(Char::isWhitespace)
+        val visual = drawn.sortedBy { it.box.left }.joinToString("") { it.text }
+        val same = fieldWordsAgree(node.text, visual)
         consumed += drawn
         if (!same) disputed += Rect(b).apply { drawn.forEach { union(it.box) } }
         same
@@ -122,6 +162,19 @@ internal fun rightToLeft(text: String): Boolean {
 }
 
 private fun sameRow(a: Rect, b: Rect) = abs(b.centerY() - a.centerY()) * 2 <= minOf(a.height(), b.height())
+
+private fun sameColumn(a: Rect, b: Rect): Boolean {
+    val overlap = minOf(a.right, b.right) - maxOf(a.left, b.left)
+    if (overlap > 0) return true
+    val maxDist = maxOf(a.width(), b.width()) / 2
+    return abs(a.centerX() - b.centerX()) <= maxDist
+}
+
+private fun boxDistanceSq(r: Rect, x: Int, y: Int): Long {
+    val dx = when { x < r.left -> (r.left - x).toLong(); x > r.right -> (x - r.right).toLong(); else -> 0L }
+    val dy = when { y < r.top -> (r.top - y).toLong(); y > r.bottom -> (y - r.bottom).toLong(); else -> 0L }
+    return dx * dx + dy * dy
+}
 
 /** A single immutable observation. The picker and later reads run exactly the same resolver. */
 internal class FieldPage(
@@ -170,27 +223,75 @@ internal class FieldPage(
     /** The page a route step or a result is on: the same activity and its marker. */
     internal fun shows(activity: String, marker: String): Boolean = this.activity == activity && containsMarker(marker)
 
-    fun pick(bounds: Rect): El = unique(cells.filter {
-        if (bounds.width() == 1 && bounds.height() == 1) it.box.contains(bounds.left, bounds.top)
-        else bounds.contains(it.box.centerX(), it.box.centerY())
-    })
+    fun pick(bounds: Rect): El {
+        if (bounds.width() == 1 && bounds.height() == 1) {
+            val x = bounds.left; val y = bounds.top
+            val inside = cells.filter { it.box.contains(x, y) }
+            if (inside.isNotEmpty()) {
+                return inside.minBy { it.box.width().toLong() * it.box.height() }
+            }
+            // Gentle finger-slop snap (<= 24 px) only when one cell is clearly closest.
+            val nearby = cells.map { it to boxDistanceSq(it.box, x, y) }
+                .filter { it.second <= 24L * 24L }
+                .sortedBy { it.second }
+            if (nearby.size == 1 || (nearby.size >= 2 && nearby[0].second * 4 < nearby[1].second)) {
+                return nearby.first().first
+            }
+            throw ActionError("NOT_FOUND", tr(S.field_pick_empty))
+        }
+        val hits = cells.filter { bounds.contains(it.box.centerX(), it.box.centerY()) }
+        return when (hits.size) {
+            0 -> throw ActionError("NOT_FOUND", tr(S.field_pick_empty))
+            1 -> hits.single()
+            else -> throw ActionError("AMBIGUOUS", tr(S.field_pick_multiple))
+        }
+    }
+
+    private fun inferLayout(label: El, value: El): FieldLayout {
+        val a = label.box; val b = value.box
+        val rtl = rightToLeft(label.text)
+        if ((if (rtl) b.right <= a.left else b.left >= a.right) && sameRow(a, b)) return FieldLayout.BESIDE
+        if (b.top >= a.bottom && sameColumn(a, b)) return FieldLayout.BELOW
+        if (b.bottom <= a.top && sameColumn(a, b)) return FieldLayout.ABOVE
+        return FieldLayout.BESIDE
+    }
 
     fun select(value: El, label: El, page: El): FieldMatch {
         val parsed = FieldValue.parse(value.text)
+        val layout = inferLayout(label, value)
         val rule = FieldRule(activity, page.text, label.text, parsed.number != null, parsed.unit,
-            between(page, label, value))
+            between(page, label, value), layout)
         val match = resolve(rule)
         if (match.value != value || match.label != label || match.page != page) fieldChanged()
         return match
     }
 
-    /** Lines alone on their row (headings) between the marker and the label, over the label's columns. */
+    /** Lines alone on their row (headings) between the marker and the label/value pair, over their columns. */
     private fun between(page: El, label: El, value: El): Int {
         val left = minOf(label.box.left, value.box.left)
         val right = maxOf(label.box.right, value.box.right)
+        val targetTop = minOf(label.box.top, value.box.top)
         return cells.count { c ->
-            c !== page && c.box.top >= page.box.bottom && c.box.bottom <= label.box.top &&
+            c !== page && c !== label && c !== value && c.box.top >= page.box.bottom && c.box.bottom <= targetTop &&
                 c.box.right > left && c.box.left < right && cells.none { it !== c && sameRow(it.box, c.box) }
+        }
+    }
+
+    private fun slotMatches(label: El, layout: FieldLayout, b: Rect): Boolean {
+        val a = label.box
+        return when (layout) {
+            FieldLayout.BESIDE -> {
+                val rtl = rightToLeft(label.text)
+                (if (rtl) b.right <= a.left else b.left >= a.right) && sameRow(a, b)
+            }
+            FieldLayout.BELOW -> {
+                val maxGap = maxOf(a.height(), b.height()) * 4
+                b.top >= a.bottom && b.top - a.bottom <= maxGap && sameColumn(a, b)
+            }
+            FieldLayout.ABOVE -> {
+                val maxGap = maxOf(a.height(), b.height()) * 4
+                b.bottom <= a.top && a.top - b.bottom <= maxGap && sameColumn(a, b)
+            }
         }
     }
 
@@ -199,14 +300,34 @@ internal class FieldPage(
         val page = unique(cells.filter { it.text == rule.page })
         val label = unique(cells.filter { it.text == rule.label })
         if (page.box.bottom > label.box.top) fieldChanged()
-        // Count all cells beside the label before testing type. A second column, even of a different
-        // type, must not silently replace the cell the user selected. Right-to-left labels read leftwards.
-        val a = label.box
-        val rtl = rightToLeft(label.text)
-        fun beside(b: Rect) = (if (rtl) b.right <= a.left else b.left >= a.right) && sameRow(a, b)
-        // Do not let an inaccessible, disputed or truncated cell redirect a read to a different column.
-        if (excluded.any(::beside)) throw ActionError("NOT_FOUND", tr(S.field_missing))
-        val value = unique(cells.filter { beside(it.box) })
+        // For vertical layouts (BELOW / ABOVE), pick the immediate neighbour in the same column if unique
+        // (no other cell stacked at the same distance); for BESIDE, keep the strict single-column-beside rule.
+        val value = when (rule.layout) {
+            FieldLayout.BESIDE -> {
+                if (excluded.any { slotMatches(label, FieldLayout.BESIDE, it) }) throw ActionError("NOT_FOUND", tr(S.field_missing))
+                unique(cells.filter { it !== label && it !== page && slotMatches(label, FieldLayout.BESIDE, it.box) })
+            }
+            FieldLayout.BELOW -> {
+                val candidates = cells.filter { it !== label && it !== page && slotMatches(label, FieldLayout.BELOW, it.box) }
+                    .sortedBy { it.box.top - label.box.bottom }
+                val first = candidates.firstOrNull() ?: throw ActionError("NOT_FOUND", tr(S.field_missing))
+                val sameTier = candidates.filter { sameRow(it.box, first.box) }
+                if (sameTier.size > 1) throw ActionError("AMBIGUOUS", tr(S.field_ambiguous))
+                if (excluded.any { slotMatches(label, FieldLayout.BELOW, it) && it.top <= first.box.bottom })
+                    throw ActionError("NOT_FOUND", tr(S.field_missing))
+                first
+            }
+            FieldLayout.ABOVE -> {
+                val candidates = cells.filter { it !== label && it !== page && it.box.top >= page.box.bottom && slotMatches(label, FieldLayout.ABOVE, it.box) }
+                    .sortedBy { label.box.top - it.box.bottom }
+                val first = candidates.firstOrNull() ?: throw ActionError("NOT_FOUND", tr(S.field_missing))
+                val sameTier = candidates.filter { sameRow(it.box, first.box) }
+                if (sameTier.size > 1) throw ActionError("AMBIGUOUS", tr(S.field_ambiguous))
+                if (excluded.any { slotMatches(label, FieldLayout.ABOVE, it) && it.bottom >= first.box.top && it.top >= page.box.bottom })
+                    throw ActionError("NOT_FOUND", tr(S.field_missing))
+                first
+            }
+        }
         if (rule.between != null && between(page, label, value) != rule.between)
             throw ActionError("NOT_FOUND", tr(S.field_page_section))
         val parsed = FieldValue.parse(value.text)
@@ -267,8 +388,8 @@ internal object LocalQueries {
     const val MAX_REVISIONS = 8
     private const val MAX_QUERIES = 16
     private const val MAX_BYTES = 512 * 1024
-    private const val SCHEMA = 2
-    private val unitPattern = Regex("[\\p{L}%℃°]{0,8}")
+    private const val SCHEMA = 3
+    private val unitPattern = Regex("[\\p{L}%℃°¥\$€£/·]{0,8}")
     private val signerPattern = Regex("[a-f0-9]{64}(?::[a-f0-9]{64}){0,3}")
     private val uuidPattern = Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 
@@ -461,7 +582,10 @@ internal object LocalQueries {
                 .put("outputs", org.json.JSONArray(r.outputs.map { rule ->
                     JSONObject().put("activity", rule.activity).put("page", rule.page).put("label", rule.label)
                         .put("numeric", rule.numeric).put("unit", rule.unit)
-                        .apply { rule.between?.let { put("between", it) } }
+                        .apply {
+                            rule.between?.let { put("between", it) }
+                            if (rule.layout != FieldLayout.BESIDE) put("layout", rule.layout.key)
+                        }
                 }))
         }))
 
@@ -501,9 +625,15 @@ internal object LocalQueries {
                         QueryTap(it.str("activity"), it.str("marker"), it.str("target"))
                     }
                     val outputs = r.seq("outputs", MAX_OUTPUTS).map {
-                        it.only(setOf("activity", "page", "label", "numeric", "unit"), if (schema >= 2) setOf("between") else emptySet())
+                        val optOut = when {
+                            schema >= 3 -> setOf("between", "layout")
+                            schema >= 2 -> setOf("between")
+                            else -> emptySet()
+                        }
+                        it.only(setOf("activity", "page", "label", "numeric", "unit"), optOut)
+                        val layout = if (it.has("layout")) FieldLayout.of(it.str("layout")) else FieldLayout.BESIDE
                         FieldRule(it.str("activity"), it.str("page"), it.str("label"), it.get("numeric") as? Boolean ?: error("numeric"),
-                            it.str("unit"), if (it.has("between")) it.int("between") else null)
+                            it.str("unit"), if (it.has("between")) it.int("between") else null, layout)
                     }
                     verify(pkg, taps, outputs)
                     QueryRevision(r.int("number"), taps, outputs, r.int("parent"), if (r.has("app_version")) r.long("app_version") else 0L)

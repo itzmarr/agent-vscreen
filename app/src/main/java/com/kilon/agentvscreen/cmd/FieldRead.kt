@@ -25,11 +25,10 @@ internal class FieldCapture(
     }
 
     internal fun visualContains(cell: El): Boolean {
-        fun normalized(text: String) = ScreenText.clean(text, maxLen = 0).filterNot(Char::isWhitespace)
         val found = words.orEmpty().filter { item ->
             cell.box.contains(item.box.centerX(), item.box.centerY())
         }.sortedBy { it.box.left }.joinToString("") { it.text }
-        return found.isNotBlank() && normalized(found) == normalized(cell.text)
+        return found.isNotBlank() && fieldWordsAgree(cell.text, found)
     }
 
     /** The drawn words agree with the tree for the page marker and the button (or each word of a row). */
@@ -51,7 +50,7 @@ internal class FieldCapture(
      */
     fun verify(sid: String, anchors: List<Rect>) {
         val d = fieldDisplay(sid, generation)
-        if (page.activity != checkedActivity(d, sid)) fieldChanged()
+        if (page.activity != checkedActivity(d, sid, checkSecure = false)) fieldChanged()
         d.catchUp()
         if (fieldDisplay(sid, generation) !== d) fieldChanged()
         if (!Change.identicalIn(frame, d.latestFrame(), anchors) ||
@@ -67,32 +66,35 @@ private fun fieldDisplay(sid: String, generation: Long): VScreenDisplay {
         state.generation != generation) fieldChanged()
     if (state.userStopped) throw ActionError("USER_STOPPED", BackgroundOperation.userStoppedMessage())
     if (com.kilon.agentvscreen.host.ThermalGuard.ocrPaused)
-        throw ActionError("NO_FRAME", com.kilon.agentvscreen.core.VScreenOcr.thermalLine())
-    if (d.parked || state.powerSaving) throw ActionError("NO_FRAME", tr(S.field_unavailable))
+        throw ActionError("OCR_DOWN", com.kilon.agentvscreen.core.VScreenOcr.thermalLine())
+    if (d.parked || state.powerSaving) throw ActionError("APP_PARKED", tr(S.field_screen_asleep))
     return d
 }
 
-private fun checkedActivity(d: VScreenDisplay, sid: String): String {
+private fun checkedActivity(d: VScreenDisplay, sid: String, checkSecure: Boolean = true): String {
     val activity = VScreenShell.topActivity(d.displayId)?.takeIf { '/' in it } ?: fieldChanged()
     Guard.require(Guard.Act.READ, activity.substringBefore('/'), sid)
-    if (VScreenShell.secureWindowOn(d.displayId) != false)
-        throw ActionError("NO_FRAME", tr(S.field_unavailable))
+    if (checkSecure) {
+        val secure = VScreenShell.secureWindowOn(d.displayId)
+        if (secure == true) throw ActionError("NO_FRAME", tr(S.field_secure_screen))
+        if (secure == null) com.kilon.agentvscreen.host.AppLogger.warning("FieldRead", "secureWindowOn unavailable on display ${d.displayId}")
+    }
     return activity
 }
 
 internal fun VScreenOffloadHandler.captureField(sid: String, generation: Long, onlyPackage: String? = null): FieldCapture {
     val d = fieldDisplay(sid, generation)
-    val before = checkedActivity(d, sid)
+    val before = checkedActivity(d, sid, checkSecure = true)
     if (onlyPackage != null && before.substringBefore('/') != onlyPackage)
         throw QueryRefusal("APP_CHANGED", tr(S.local_query_wrong_page))
     d.catchUp()
     val snap = snapshot(d, fields = true)
-    val frame = snap.frame ?: throw ActionError("NO_FRAME", tr(S.field_unavailable))
-    if (snap.staleNote != null || before != snap.activity || before != checkedActivity(d, sid) ||
+    val frame = snap.frame ?: throw ActionError("NO_FRAME", tr(S.vscreen_ask_the_screen_has_no_picture))
+    if (snap.staleNote != null || before != snap.activity || before != checkedActivity(d, sid, checkSecure = false) ||
         fieldDisplay(sid, generation) !== d) fieldChanged()
     // The page has settled; the boxes a reading depends on are compared exactly once they are known.
     val latest = d.latestFrame() ?: fieldChanged()
-    if (!Change.identicalIn(frame, latest, emptyList()) || d.hasPendingFrame) fieldChanged()
+    if (!Change.same(frame, latest, Change.Level.SETTLED) || d.hasPendingFrame) fieldChanged()
     return FieldCapture(frame, FieldPage(before, snap.els, snap.version, Clock.wallMs()), generation, snap.items.takeIf { onlyPackage != null })
 }
 
@@ -363,10 +365,11 @@ private fun verifyLocalButton(
     if (!capture.visualProof(step, hit) || VScreenShell.isProtected(pkg))
         refuseQuery("UNSAFE_STEP", S.local_query_not_a_button)
     val tree = com.kilon.agentvscreen.core.A11yTree.snapshot(d.displayId)
+    // Protect against password screens and foreign-app overlays covering the button; do not refuse a whole
+    // page merely because it has a search bar or a pruned virtual child elsewhere in the view hierarchy.
     if (!tree.readable || tree.nodes.any { n ->
-        n.children.size != n.info.childCount ||
-            n.visible && (n.editable || n.password || (n.info.packageName?.toString() != pkg &&
-                android.graphics.Rect.intersects(d.toFrame(n.box), hit.box)))
+        n.visible && (n.password || (n.info.packageName?.toString() != pkg &&
+            android.graphics.Rect.intersects(d.toFrame(n.box), hit.box)))
         }) refuseQuery("UNSAFE_STEP", S.local_query_not_a_button)
     fun exact(text: CharSequence?) = text?.toString()?.let { ScreenText.clean(it, maxLen = 0).trim() }
     val row = hit.textBoxes.isNotEmpty()

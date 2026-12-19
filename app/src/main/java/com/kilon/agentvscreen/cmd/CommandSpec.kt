@@ -430,7 +430,7 @@ internal object CommandSpec {
         val props = JSONObject()
         val req = JSONArray()
         if (c.positional.isNotEmpty()) {
-            val optional = c.positional.startsWith("[")
+            val optional = c.positional.startsWith("[") || c.positional.startsWith("|")
             props.put(
                 "args",
                 JSONObject().put("type", "string").put(

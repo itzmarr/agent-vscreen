@@ -157,17 +157,25 @@ class RequestCardShotTest {
         com.kilon.agentvscreen.api.ApiConfig.init(app)
         val teach = com.kilon.agentvscreen.host.UserAsk.create(app, com.kilon.agentvscreen.host.UserAsk.Kind.TEACH, "t", "新建一个 07:30 的闹钟", "")
         val point = com.kilon.agentvscreen.host.UserAsk.create(app, com.kilon.agentvscreen.host.UserAsk.Kind.POINT, "p", "你说的是哪一条闹钟？", "")
+        val field = com.kilon.agentvscreen.host.UserAsk.create(app, com.kilon.agentvscreen.host.UserAsk.Kind.FIELD, "f", "请圈出预计充电时间下的电池电量。", "", fieldGeneration = 1L)
         val choose = com.kilon.agentvscreen.host.UserAsk.create(app, com.kilon.agentvscreen.host.UserAsk.Kind.CHOOSE, "c", "这周末你想先动哪块？", "", options = listOf("考研单词", "大创器件", "先歇着"))
         val a = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
         a.setContent {
             AvsTheme {
-                androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.background(androidx.compose.ui.graphics.Color(0xFF07080D)).padding(12.dp),
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                androidx.compose.foundation.layout.Column(
+                    androidx.compose.ui.Modifier.background(androidx.compose.ui.graphics.Color(0xFF07080D)).padding(12.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                ) {
                     val w = androidx.compose.ui.Modifier.width(280.dp)
-                    RequestCard(teach, "s", recording = false, prep = false, steps = 0, paused = false, takenOver = false, mark = MarkState(), send = { null }, modifier = w)
-                    RequestCard(teach, "s", recording = false, prep = true, steps = 0, paused = false, takenOver = true, mark = MarkState(), send = { null }, modifier = w)
-                    RequestCard(teach, "s", recording = true, prep = false, steps = 5, paused = false, takenOver = true, mark = MarkState(), send = { null }, modifier = w)
-                    RequestCard(point, "s", recording = false, prep = false, steps = 0, paused = false, takenOver = false, mark = MarkState(), send = { null }, modifier = w)
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                        RequestCard(teach, "s", recording = false, prep = false, steps = 0, paused = false, takenOver = false, mark = MarkState(), send = { null }, modifier = w)
+                        RequestCard(teach, "s", recording = false, prep = true, steps = 0, paused = false, takenOver = true, mark = MarkState(), send = { null }, modifier = w)
+                        RequestCard(teach, "s", recording = true, prep = false, steps = 5, paused = false, takenOver = true, mark = MarkState(), send = { null }, modifier = w)
+                    }
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                        RequestCard(point, "s", recording = false, prep = false, steps = 0, paused = false, takenOver = false, mark = MarkState(), send = { null }, modifier = w)
+                        RequestCard(field, "s", recording = false, prep = false, steps = 0, paused = false, takenOver = false, mark = MarkState(), send = { null }, modifier = w, fieldMark = FieldMarkState())
+                    }
                 }
             }
         }

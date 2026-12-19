@@ -487,12 +487,13 @@ private fun NeedsGroup() {
     var tick by remember { mutableIntStateOf(0) }
     ObserveUiUpdates(enabled = refused.isNotEmpty(), fallbackMs = 5_000L) { tick++ }
     val queue = remember(refused, s.ownerSessionId, tick) { com.kilon.agentvscreen.host.Needs.waitingNow(owner = s.ownerSessionId) }
-    // 2.1.0-beta1: private query requests wait here too; they are reviewed in the on-device queries on the user's screen.
+    // Private query requests wait here; tapping opens the app on the background screen directly (no manual detour).
     val privateBroker by com.kilon.agentvscreen.api.PrivateQueries.current.collectAsState()
-    var privateWaiting by remember { mutableIntStateOf(0) }
+    var privatePending by remember { mutableStateOf<List<com.kilon.agentvscreen.api.PrivatePhoneRun>>(emptyList()) }
     ObserveUiUpdates(privateBroker, enabled = privateBroker != null, sources = listOfNotNull(privateBroker?.revision)) {
-        privateWaiting = withContext(Dispatchers.IO) { privateBroker?.waiting() ?: 0 }
+        privatePending = withContext(Dispatchers.IO) { runCatching { privateBroker?.phone()?.pending.orEmpty() }.getOrDefault(emptyList()) }
     }
+    val privateWaiting = privatePending.size
     val n = strongPending.size + asks.size + (if (review != null) 1 else 0) + given.size + queue.size + (if (privateWaiting > 0) 1 else 0)
     AnimatedVisibility(n > 0, enter = slideInVertically(tween(380)) { -it / 3 } + fadeIn(tween(300)) + expandVertically(tween(380)),
         exit = fadeOut(tween(220)) + shrinkVertically(tween(320))) {
@@ -532,13 +533,31 @@ private fun NeedsGroup() {
                 }
             }
             if (privateWaiting > 0) {
+                val first = privatePending.firstOrNull()
                 val manual = s.displayId != null && com.kilon.agentvscreen.core.ManualScreen.isManual(s.ownerSessionId)
-                NeedCard(tr(S.private_query_need_title, privateWaiting), tr(S.private_query_where),
-                    if (manual) tr(S.overview_review) else null, {
-                        MainDisplay.start(ctx, android.content.Intent(ctx, FullscreenActivity::class.java)
-                            .putExtra(FullscreenActivity.EXTRA_PRIVATE_QUERIES, true)
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                    })
+                val appLabel = first?.let { com.kilon.agentvscreen.core.VScreenOwnership.label(ctx, it.item.pkg) }
+                NeedCard(
+                    tr(S.private_query_need_title, privateWaiting),
+                    if (appLabel != null) tr(S.private_query_need_summary, first.item.name, appLabel) else tr(S.private_query_where),
+                    tr(S.overview_review),
+                    {
+                        if (manual || first == null) {
+                            MainDisplay.start(ctx, android.content.Intent(ctx, FullscreenActivity::class.java)
+                                .putExtra(FullscreenActivity.EXTRA_PRIVATE_QUERIES, true)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                        } else {
+                            Thread {
+                                com.kilon.agentvscreen.core.ManualScreen.open(ctx.applicationContext, first.item.pkg)
+                                    .onSuccess {
+                                        MainDisplay.start(ctx, android.content.Intent(ctx, FullscreenActivity::class.java)
+                                            .putExtra(FullscreenActivity.EXTRA_PRIVATE_QUERIES, true)
+                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                                    }
+                                    .onFailure { err -> host.say(err.message ?: tr(S.fullscreen_activity_failed)) }
+                            }.apply { isDaemon = true; name = "vscreen-open-private-query" }.start()
+                        }
+                    },
+                )
             }
             queue.forEach { w ->
                 val who = com.kilon.agentvscreen.api.Agents.nameOfSession(w.session)

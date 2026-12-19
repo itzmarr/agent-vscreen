@@ -1815,7 +1815,7 @@ internal fun VScreenOffloadHandler.fourBlocks(
             sheetNoteLine = sheetNote,
             nowHeader = nowHeader,
             elementLines = elemLines,
-            notesLines = notes.list.map { it.line() },
+            notesLines = notes.list.map { it.fencedLine() },
         )
     )
     val fullText = if (holdFooter != null) baseFull + holdFooter + "\n" else baseFull

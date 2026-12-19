@@ -336,4 +336,19 @@ class LocalQueryTest {
         }
         assertEquals("CANCELLED", e.code)
     }
+
+    @Test fun searchBarOnStartPageDoesNotBlockQueryLessonAndLayoutRoundTripsInSchema3() {
+        val searchBar = El(0, "搜索设置", Rect(20, 100, 400, 160), true, editable = true, search = true, clickable = true)
+        val line = TeachLine("tap 存储", "text:存储", "fixture", "tap", at = 28 to 52,
+            words = a.target, snap = TeachSnap(pkg, listOf(heading(a.marker), button(a.target), searchBar), activity))
+        val finish = TeachSnap(pkg, emptyList(), activity)
+        assertNotNull(queryLesson(41, pkg, finish, listOf(line)))
+        // Password fields still block query capture.
+        val pwd = El(0, "", Rect(20, 180, 400, 240), true, password = true)
+        assertNull(queryLesson(41, pkg, finish, listOf(line.copy(snap = TeachSnap(pkg, listOf(heading(a.marker), button(a.target), pwd), activity)))))
+        // Schema v3 persists non-BESIDE layouts cleanly.
+        val vertical = rule.copy(layout = FieldLayout.BELOW)
+        val saved = LocalQueries.create(ctx, "竖排卡片", pkg, sign, listOf(a), listOf(vertical))
+        assertEquals(FieldLayout.BELOW, LocalQueries.list(ctx).single { it.id == saved.id }.current.outputs.single().layout)
+    }
 }

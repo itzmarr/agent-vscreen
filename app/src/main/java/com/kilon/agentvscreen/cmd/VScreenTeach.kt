@@ -988,10 +988,10 @@ internal fun queryLesson(generation: Long, pkg: String, terminal: TeachSnap?, li
         val point = line.at ?: return null
         val word = line.words?.let { ScreenText.clean(it, maxLen = 0).trim() } ?: return null
         if (line.kind != "tap" || line.check != null || line.secret || !LocalQueries.text(word) ||
-            snap.els.any { it.editable || it.password || it.search }) return null
+            snap.els.any { it.password }) return null
         val unique = snap.els.filter { !it.placeholder && !it.box.isEmpty && it.fromA11y }
             .groupBy { ScreenText.clean(it.text, maxLen = 0).trim() }.mapValues { (_, els) -> els.singleOrNull() }
-        val hit = unique[word]?.takeIf { it.clickable && !it.iconButton && it.checked == null &&
+        val hit = unique[word]?.takeIf { it.clickable && !it.iconButton && !it.editable && !it.search && it.checked == null &&
             it.box.contains(point.first, point.second) } ?: return null
         // The user sees the offered anchors before one is kept. Coordinates and all rejected
         // candidates are never saved in the local query record.

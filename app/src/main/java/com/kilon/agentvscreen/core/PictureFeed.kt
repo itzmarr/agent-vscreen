@@ -54,16 +54,28 @@ object PictureFeed {
      */
     fun secureWindowIn(dump: String, displayId: Int): Boolean {
         val id = displayId.toString()
+        var inWindow = false
         var onDisplay = false
         var secure = false
         var visible = false
         for (raw in dump.lineSequence()) {
             val t = raw.trim()
             if (t.startsWith("Window #")) {
-                if (onDisplay && secure && visible) return true
-                onDisplay = false; secure = false; visible = false
+                if (inWindow && onDisplay && secure && visible) return true
+                inWindow = true; onDisplay = false; secure = false; visible = false
                 continue
             }
+            // Only scan primary "Window #N" entries; stop before trailing summary sections (such as
+            // "Hiding System Alert Windows:" or "mGlobalConfiguration=") where "#0/#1" blocks from other
+            // displays (e.g. our own FLAG_SECURE FullscreenActivity on display 0) lack a "Window #" header
+            // and would otherwise bleed SECURE into a virtual display's Settings window.
+            if (t.startsWith("Hiding System Alert Windows:") || t.startsWith("mGlobalConfiguration=") ||
+                (t.startsWith("#") && " Window{" in t)) {
+                if (inWindow && onDisplay && secure && visible) return true
+                inWindow = false; onDisplay = false; secure = false; visible = false
+                continue
+            }
+            if (!inWindow) continue
             when {
                 t.startsWith("mDisplayId=") -> onDisplay = t.removePrefix("mDisplayId=").takeWhile { it.isDigit() } == id
                 t.startsWith("mViewVisibility=") -> visible = t.removePrefix("mViewVisibility=").substringBefore(' ') == "0x0"
@@ -76,7 +88,7 @@ object PictureFeed {
             }
             if (fl != null && fl.split(' ').any { it.trimEnd('}') == "SECURE" }) secure = true
         }
-        return onDisplay && secure && visible
+        return inWindow && onDisplay && secure && visible
     }
 
     /** Process-wide counts for diagnostics: reconnects tried, and how many brought the picture back. */
