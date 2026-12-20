@@ -181,7 +181,7 @@ automation_agents_can_no_longer_replay_2	ui	⏎agent 以后不能再用 use 重�
 automation_agents_run_it_with_act	ui	agent 用：act "use {0}"	Agents run it with: act "use {0}"	エージェントの実行方法：act "use {0}"	Los agentes la ejecutan con: act "use {0}"
 automation_app_habits	ui	应用习惯	App habits	アプリの習慣	Hábitos de la app
 automation_app_notes	ui	笔记	Notes	メモ	Notas
-automation_app_routines	ui	示教步骤	Routines	お手本	Rutinas
+automation_app_routines	ui	已保存的示教	Routines	お手本	Rutinas
 automation_at_times	ui	按时间	At times	時々	Por hora
 automation_before_every_act	ui	每次先做：{0}	Before every act: {0}	毎回の act の前：{0}	Al inicio de cada act: {0}
 automation_between	ui	时段	Between	間	Intervalo
@@ -201,7 +201,9 @@ automation_day_thu	ui	四	T	木	J
 automation_day_tue	ui	二	T	火	M
 automation_day_wed	ui	三	W	水	X
 automation_delete	ui	删除	Delete	削除	Eliminar
+automation_delete_habit	ui	删除这条应用习惯？	Delete this app habit?	このアプリの習慣を削除しますか？	¿Eliminar este hábito?
 automation_delete_note	ui	删除这条笔记？	Delete this note?	このメモを削除しますか？	¿Eliminar esta nota?
+automation_delete_query	ui	删除查询「{0}」？	Delete query "{0}"?	クエリ「{0}」を削除しますか？	¿Eliminar la consulta «{0}»?
 automation_delete_routine	ui	删除示教「{0}」？	Delete routine "{0}"?	お手本「{0}」を削除しますか？	¿Eliminar la rutina «{0}»?
 automation_delete_these_routines	ui	删除这 {0} 个示教？	Delete these {0} routines?	これら{0}件のお手本を削除しますか？	¿Eliminar estas {0} rutinas?
 automation_delete_this_schedule	ui	删除这个预约？	Delete this schedule?	この予約を削除しますか？	¿Eliminar esta programación?

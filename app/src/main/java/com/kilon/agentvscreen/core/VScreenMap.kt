@@ -184,9 +184,20 @@ internal object VScreenMap {
      */
     class Kept(val pkg: String, val segments: List<Segment>, val notes: List<Note>, val habits: Map<String, String>)
 
-    @Synchronized fun allKept(): List<Kept> = knownPkgs().map { p -> val m = load(p)
-        Kept(p, m.segments.sortedByDescending { it.at }, m.notes.sortedByDescending { it.at }, m.profile.filterKeys { it in setOf("before", "after", "human") })
-    }.filter { it.segments.isNotEmpty() || it.notes.isNotEmpty() || it.habits.isNotEmpty() }
+    private fun keptOfLoaded(p: String, m: AppMap): Kept? {
+        val visibleHabits = LinkedHashMap<String, String>().apply {
+            m.profile["before"]?.takeIf { it.isNotBlank() }?.let { put("before", it) }
+            m.profile["after"]?.takeIf { it.isNotBlank() }?.let { put("after", it) }
+            m.profile["human"]?.takeIf { it == "true" }?.let { put("human", it) }
+        }
+        val k = Kept(p, m.segments.sortedByDescending { it.at }, m.notes.sortedByDescending { it.at }, visibleHabits)
+        return k.takeIf { it.segments.isNotEmpty() || it.notes.isNotEmpty() || it.habits.isNotEmpty() }
+    }
+
+    /** Single-app snapshot for the second-level page without scanning every package file. */
+    @Synchronized fun keptOf(pkg: String): Kept? = keptOfLoaded(pkg, load(pkg))
+
+    @Synchronized fun allKept(): List<Kept> = knownPkgs().mapNotNull { p -> keptOfLoaded(p, load(p)) }
         .sortedByDescending { k -> maxOf(k.segments.maxOfOrNull { it.at } ?: 0L, k.notes.maxOfOrNull { it.at } ?: 0L) }
 
     /**
@@ -210,6 +221,22 @@ internal object VScreenMap {
     @Synchronized fun deleteSegment(pkg: String, name: String): Boolean {
         val m = load(pkg)
         return m.segments.removeAll { it.name == name }.also { if (it) { save(m); pictureFile(pkg, name)?.delete() } }
+    }
+
+    /** Batch-delete segments across one or more apps, writing each app's file at most once. */
+    @Synchronized fun deleteSegments(items: List<Pair<String, String>>): Int {
+        var removed = 0
+        items.groupBy({ it.first }, { it.second }).forEach { (pkg, names) ->
+            val nameSet = names.toSet()
+            val m = load(pkg)
+            val before = m.segments.size
+            if (m.segments.removeAll { it.name in nameSet }) {
+                removed += before - m.segments.size
+                save(m)
+                nameSet.forEach { n -> pictureFile(pkg, n)?.delete() }
+            }
+        }
+        return removed
     }
 
     /**

@@ -162,7 +162,7 @@ fun RecordsTab(bottom: Dp) {
         past.forEach { l -> val header = dayOf(l.at); if (header != label) { label = header; rows += header }; rows += l }
         rows
     }
-    MiuixLazyPage(tr(S.app_records), back = false, bottom = bottom, titleEnd = if (whoList.size < 2) null else { {
+    MiuixLazyPage(tr(S.app_records), back = false, bottom = bottom, titleEnd = if (whoList.size < 2 || filter == Filter.LESSONS || filter == Filter.PLANS) null else { {
         Row(Modifier.clip(RoundedCornerShape(50)).background(if (who != null) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.surfaceContainer)
             .clickable { picking = true }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(who?.let { com.kilon.agentvscreen.api.Agents.name(it) } ?: tr(S.records_every_agent), fontSize = 13.sp,
