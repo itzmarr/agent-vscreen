@@ -179,11 +179,18 @@ automation_after_every_act	ui	每次最后做：{0}	After every act: {0}	毎回�
 automation_agents_can_no_longer_replay	ui	agent 以后不能再用 use {0} 重放它。	Agents can no longer replay it with use {0}.	エージェントは use {0}で再実行できなくなります。	Los agentes ya no podrán reproducirla con use {0}.
 automation_agents_can_no_longer_replay_2	ui	⏎agent 以后不能再用 use 重放它们。	⏎Agents can no longer replay them with use.	⏎エージェントは use で再実行できなくなります。	⏎Los agentes ya no podrán reproducirlas con use.
 automation_agents_run_it_with_act	ui	agent 用：act "use {0}"	Agents run it with: act "use {0}"	エージェントの実行方法：act "use {0}"	Los agentes la ejecutan con: act "use {0}"
+automation_app_habits	ui	应用习惯	App habits	アプリの習慣	Hábitos de la app
+automation_app_notes	ui	笔记	Notes	メモ	Notas
+automation_app_routines	ui	示教步骤	Routines	お手本	Rutinas
 automation_at_times	ui	按时间	At times	時々	Por hora
 automation_before_every_act	ui	每次先做：{0}	Before every act: {0}	毎回の act の前：{0}	Al inicio de cada act: {0}
 automation_between	ui	时段	Between	間	Intervalo
 automation_cancel	ui	取消选择	Cancel	キャンセル	Cancelar
 automation_clear	ui	清空	Clear	消去	Borrar
+automation_count_habits	ui	{0} 条习惯	{0} habits	{0} 件の習慣	{0} hábitos
+automation_count_notes	ui	{0} 条笔记	{0} notes	{0} 件のメモ	{0} notas
+automation_count_queries	ui	{0} 项查询	{0} queries	{0} 件のクエリ	{0} consultas
+automation_count_routines	ui	{0} 个示教	{0} routines	{0} 件のお手本	{0} rutinas
 automation_daily	ui	每天	Daily	毎日	Diario
 automation_day	ui	日期	Day	日	Día
 automation_day_fri	ui	五	F	金	V
@@ -194,6 +201,7 @@ automation_day_thu	ui	四	T	木	J
 automation_day_tue	ui	二	T	火	M
 automation_day_wed	ui	三	W	水	X
 automation_delete	ui	删除	Delete	削除	Eliminar
+automation_delete_note	ui	删除这条笔记？	Delete this note?	このメモを削除しますか？	¿Eliminar esta nota?
 automation_delete_routine	ui	删除示教「{0}」？	Delete routine "{0}"?	お手本「{0}」を削除しますか？	¿Eliminar la rutina «{0}»?
 automation_delete_these_routines	ui	删除这 {0} 个示教？	Delete these {0} routines?	これら{0}件のお手本を削除しますか？	¿Eliminar estas {0} rutinas?
 automation_delete_this_schedule	ui	删除这个预约？	Delete this schedule?	この予約を削除しますか？	¿Eliminar esta programación?
@@ -210,6 +218,7 @@ automation_min	ui	 · 保持 {0} 分钟	 · {0} min	 · {0}分	 · mantener {0} 
 automation_min_2	ui	分钟	min	分	min
 automation_more	ui	增加	More	その他	Más
 automation_next	ui	下次 {0}	Next {0}	次回{0}	Siguiente: {0}
+automation_no_routines_for_app	ui	这个应用还没有保存示教、笔记或查询	Nothing kept for this app yet	このアプリにはまだお手本・メモ・クエリがありません	Todavía no hay contenido guardado para esta app
 automation_no_routines_match	ui	没有匹配“{0}”的示教	No routines match "{0}"	「{0}」に一致するお手本はありません	Ninguna rutina coincide con «{0}»
 automation_no_routines_yet	ui	还没有示教	No routines yet	まだお手本はありません	Aún no hay rutinas
 automation_no_schedules_or_watches_yet	ui	还没有预约或监视	No schedules or watches yet	まだ予約や監視はありません	Aún no hay programaciones ni vigilancias

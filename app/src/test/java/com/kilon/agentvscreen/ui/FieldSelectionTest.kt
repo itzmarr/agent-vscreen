@@ -65,4 +65,19 @@ class FieldSelectionTest {
         for (other in listOf(key.copy(queryId = "other"), key.copy(serial = 2), key.copy(option = 1), key.copy(generation = 8)))
             assertNull(readings[other])
     }
+
+    @Test fun noteHeadlineSplitsTitleAndPreviewCleanly() {
+        assertEquals(
+            "浇水补记④" to "西侧沿广场外路往南，过圆叶顶和方草顶屋",
+            noteHeadline("浇水补记④：西侧沿广场外路往南，过圆叶顶和方草顶屋"),
+        )
+        assertEquals(
+            "Quick guide" to "Line 2 body",
+            noteHeadline("Quick guide\nLine 2 body"),
+        )
+        assertEquals(
+            "纯长段落没有标题冒号时保持整段预览，不会在奇怪位置截断。" to null,
+            noteHeadline("纯长段落没有标题冒号时保持整段预览，不会在奇怪位置截断。"),
+        )
+    }
 }
