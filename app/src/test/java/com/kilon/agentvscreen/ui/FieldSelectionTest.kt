@@ -80,4 +80,52 @@ class FieldSelectionTest {
             noteHeadline("纯长段落没有标题冒号时保持整段预览，不会在奇怪位置截断。"),
         )
     }
+
+    @Test fun stagedPickerValidationRejectsBadStep2AndStep3WithoutMisleadingStaleErrors() {
+        val title = El(0, "设置", Rect(80, 100, 260, 160), true)
+        val wlan = El(0, "WLAN", Rect(80, 300, 240, 350), true)
+        val wlanVal = El(0, "已关闭", Rect(600, 300, 740, 350), true)
+        val bt = El(0, "蓝牙", Rect(80, 460, 200, 510), true)
+        val btVal = El(0, "已开启", Rect(600, 460, 740, 510), true)
+        val mobile = El(0, "移动网络", Rect(80, 620, 260, 670), true)
+        val cap = FieldCapture(
+            Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888),
+            FieldPage("settings/.Main", listOf(title, wlan, wlanVal, bt, btVal, mobile), 1, 1),
+            1,
+        )
+        fun freshState() = FieldMarkState().apply {
+            reset(1)
+            accept(checkNotNull(pending), cap, null) { fail("initial load cannot send") }
+        }
+
+        // 1) Reversed horizontal pick (WLAN first, 已关闭 second) rejected IMMEDIATELY at step 2.
+        val s1 = freshState()
+        s1.onBounds(wlan.box)
+        assertEquals(1, s1.picked.size)
+        s1.onBounds(wlanVal.box)
+        assertEquals("reversed horizontal pair must stay at step 1", 1, s1.picked.size)
+        assertNotNull(s1.problem)
+
+        // 2) Diagonal unrelated pair (已关闭 + 蓝牙) rejected IMMEDIATELY at step 2.
+        val s2 = freshState()
+        s2.onBounds(wlanVal.box)
+        s2.onBounds(bt.box)
+        assertEquals("diagonal pair must stay at step 1", 1, s2.picked.size)
+        assertNotNull(s2.problem)
+
+        // 3) Step 3 tapped BELOW label (移动网络) gives explicit positioning error (not STALE) and preserves steps 1-2.
+        val s3 = freshState()
+        s3.onBounds(wlanVal.box)
+        s3.onBounds(wlan.box)
+        assertEquals(2, s3.picked.size)
+        s3.onBounds(mobile.box)
+        assertEquals("invalid step 3 must keep steps 1-2 intact", 2, s3.picked.size)
+        assertNotNull(s3.problem)
+        assertFalse("frozen selection error must not blame page change", s3.problem!!.contains("过期"))
+        // Now tapping valid title above immediately completes selection!
+        s3.onBounds(title.box)
+        assertEquals(3, s3.picked.size)
+        assertNotNull(s3.match)
+        assertEquals("已关闭", s3.match!!.value.text)
+    }
 }

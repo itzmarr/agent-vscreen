@@ -607,4 +607,68 @@ class ResultFieldTest {
         assertEquals("设置", m.page.text)
         assertTrue(wideTitle.box in m.anchors)
     }
+
+    @Test fun evenlySpacedSettingsListFontPaddingOverlapAndHeroRowsResolveWithoutFalseAmbiguity() {
+        // Real Honor Settings geometry: spaced vertical rows (h=70, row gap=110) must not collide with the next row.
+        val title = El(0, "设置", Rect(80, 310, 300, 420), true)
+        val account = El(0, "荣耀账号", Rect(280, 840, 620, 900), true)
+        val wlan = El(0, "WLAN", Rect(280, 1100, 450, 1170), true)
+        val wlanVal = El(0, "已关闭", Rect(960, 1100, 1110, 1170), true)
+        val bt = El(0, "蓝牙", Rect(280, 1280, 410, 1350), true)
+        val btVal = El(0, "已开启", Rect(960, 1280, 1110, 1350), true)
+        val mobile = El(0, "移动网络", Rect(280, 1460, 480, 1530), true)
+        val fp = FieldPage(activity, listOf(title, account, wlan, wlanVal, bt, btVal, mobile), 1, 100)
+
+        // Normal horizontal row (value=已关闭, label=WLAN, page=设置)
+        val beside = fp.validateAndSelect(wlanVal, wlan, title)
+        assertEquals("已关闭", beside.value.text)
+        assertEquals(FieldLayout.BESIDE, beside.rule.layout)
+
+        // Spaced vertical BELOW (value=蓝牙, label=WLAN, page=设置) no longer collides with 移动网络
+        val below = fp.validateAndSelect(bt, wlan, title)
+        assertEquals("蓝牙", below.value.text)
+        assertEquals(FieldLayout.BELOW, below.rule.layout)
+
+        // Spaced vertical ABOVE (value=WLAN, label=蓝牙, page=设置) no longer collides with 荣耀账号
+        val above = fp.validateAndSelect(wlan, bt, title)
+        assertEquals("WLAN", above.value.text)
+        assertEquals(FieldLayout.ABOVE, above.rule.layout)
+
+        // Small font-padding overlap (-3px vertical) + unequal-height hero number row both work cleanly.
+        val heroLbl = El(0, "总余额", Rect(40, 600, 200, 640), true)
+        val heroVal = El(0, "¥128.50", Rect(240, 595, 520, 710), true)
+        val stackedTitle = El(0, "账号", Rect(40, 760, 200, 810), true)
+        val stackedSub = El(0, "已登录", Rect(40, 807, 220, 850), true) // -3px font padding overlap
+        val fp2 = FieldPage(activity, listOf(title, heroLbl, heroVal, stackedTitle, stackedSub), 2, 200)
+        assertEquals("¥128.50", fp2.validateAndSelect(heroVal, heroLbl, title).value.text)
+        assertEquals("已登录", fp2.validateAndSelect(stackedSub, stackedTitle, title).value.text)
+    }
+
+    @Test fun unownedSignGlyphOutsideTreeBoxCannotSilentlyApprovePositiveNumber() {
+        val hdr = El(0, "账单", Rect(40, 40, 160, 90), true)
+        val lbl = El(0, "净收益", Rect(40, 240, 180, 290), true)
+        // Tree node box only encloses "100", while OCR draws "-100" with '-' 10px to the left.
+        val valNode = El(0, "100", Rect(320, 240, 410, 290), true)
+        val ocrMinus100 = VScreenOcr.Item(
+            text = "-100",
+            box = Rect(300, 240, 410, 290),
+            glyphs = listOf(
+                VScreenOcr.Glyph("-", Rect(300, 240, 315, 290)),
+                VScreenOcr.Glyph("1", Rect(325, 240, 350, 290)),
+                VScreenOcr.Glyph("0", Rect(355, 240, 380, 290)),
+                VScreenOcr.Glyph("0", Rect(385, 240, 408, 290)),
+            ),
+        )
+        val els = fieldElements(
+            800,
+            listOf(hdr, lbl, valNode),
+            listOf(
+                VScreenOcr.Item("账单", Rect(hdr.box), emptyList()),
+                VScreenOcr.Item("净收益", Rect(lbl.box), emptyList()),
+                ocrMinus100,
+            ),
+        )
+        assertFalse("truncated +100 must be disputed when '-' glyph falls outside tree bounds",
+            els.any { it.text == "100" && !it.fieldExcluded })
+    }
 }

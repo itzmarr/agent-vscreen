@@ -336,7 +336,8 @@ object BackgroundOperation {
             val owner = s.ownerSessionId
             val busy = owner != null && synchronized(lock) { tasks.containsKey(owner) }
             val d = display
-            if (!busy && holds == 0 && s.idle && s.takeoverSessionId == null && d != null && !d.released && VScreenStore.idlePowerSave.value) {
+            val reviewingLesson = com.kilon.agentvscreen.cmd.Teach.lesson.value is com.kilon.agentvscreen.cmd.Lesson.Review
+            if (!busy && !reviewingLesson && holds == 0 && s.idle && s.takeoverSessionId == null && d != null && !d.released && VScreenStore.idlePowerSave.value) {
                 if (d.park()) {
                     _state.update { it.copy(powerSaving = true) }
                     AppLogger.info(TAG, "idle display ${d.displayId} paused to save power")

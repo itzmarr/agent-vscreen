@@ -238,9 +238,14 @@ internal fun rememberWindowProtection(
 
     DisposableEffect(window) {
         onDispose {
+            val keepWindowSecure = machine.phase == ProtectionPhase.PROTECTED_REVIEW ||
+                machine.phase == ProtectionPhase.SECURING_FOR_REVIEW ||
+                machine.phase == ProtectionPhase.HIDING_FOR_CAPTURE
             machine.resetCleared()
-            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(false)
+            if (!keepWindowSecure) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(false)
+            }
             window.decorView.filterTouchesWhenObscured = beforeFilter
             Surface.reportProtection(secure = false, hideOverlays = false)
             handle.update(ProtectionPhase.UNPROTECTED)

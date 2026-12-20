@@ -129,7 +129,10 @@ internal class FieldMarkState {
         invalidate()
         try {
             val cell = image.page.pick(bounds)
-            if (picked.size == 2) match = image.page.select(picked[0], picked[1], cell)
+            when (picked.size) {
+                1 -> image.page.validateStep2(picked[0], cell)
+                2 -> match = image.page.validateAndSelect(picked[0], picked[1], cell)
+            }
             picked = picked + cell
         } catch (e: ActionError) { problem = e.message }
     }
@@ -187,13 +190,17 @@ internal fun FieldSelectionFrame(state: FieldMarkState, modifier: Modifier) {
             val revision = state.selectionRevision
             try {
                 while (true) {
-                    val change = awaitPointerEvent().changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    // Compose UI 1.12 turns Android ACTION_CANCEL (including obscured-touch cancellation) into a
+                    // pre-consumed pressed=false change; check isConsumed BEFORE calling consume() so cancelled
+                    // gestures never select a field cell.
+                    val cancelled = !change.pressed && change.isConsumed
                     val end = change.position
                     val tap = (end - start).getDistance() < viewConfiguration.touchSlop
                     val bounds = fieldBounds(start, if (tap) start else end, size.width, size.height, bitmap.width, bitmap.height)
-                    change.consume()
+                    if (!cancelled) change.consume()
                     if (!change.pressed) {
-                        if (state.selectionRevision == revision) state.onBounds(bounds)
+                        if (!cancelled && state.selectionRevision == revision) state.onBounds(bounds)
                         break
                     }
                     drag = bounds.takeUnless { tap }

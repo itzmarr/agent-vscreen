@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -148,8 +149,14 @@ class FullscreenActivity : PageActivity() {
         sayNow.value = intent.getBooleanExtra(Surface.SAY, false); if (sayNow.value) BriefPlace.ball = false
     }
     private fun openQueries(intent: android.content.Intent) {
-        privateQueriesOpen.value = intent.getBooleanExtra(EXTRA_PRIVATE_QUERIES, false)
-        queryIdOpen.value = if (privateQueriesOpen.value) null else intent.getStringExtra(EXTRA_QUERY_ID)?.takeIf { it.isNotBlank() }
+        val priv = intent.getBooleanExtra(EXTRA_PRIVATE_QUERIES, false)
+        val qid = if (priv) null else intent.getStringExtra(EXTRA_QUERY_ID)?.takeIf { it.isNotBlank() }
+        privateQueriesOpen.value = priv
+        queryIdOpen.value = qid
+        if (priv || qid != null) {
+            pane.value = Pane.LIVE
+            Surface.report(Pane.LIVE)
+        }
     }
     /** 1.4.0-beta12: opened from the floating window's 说一句: the card opens with its box. */
     private val sayNow = mutableStateOf(false)
@@ -329,13 +336,29 @@ class FullscreenActivity : PageActivity() {
         }
         LaunchedEffect(demand) { onProtectionDemand(demand) }
         DisposableEffect(Unit) { onDispose { onProtectionDemand(ProtectionDemand.LIVE_OPEN) } }
+        BackHandler(enabled = fieldMark.finding || (querySheetOpen && !queryCaptureBusy)) {
+            when {
+                fieldMark.finding -> {
+                    fieldMark.find(false)
+                    if (BackgroundOperation.state.value.takeoverSessionId == session) BackgroundOperation.userResume()
+                    fieldMark.requestRead(sendAfter = false)
+                }
+                querySheetOpen && !queryCaptureBusy -> {
+                    localQuery = false
+                    privateQueriesOpen.value = false
+                    queryIdOpen.value = null
+                }
+            }
+        }
         if (fieldAsk != null) FieldSelectionRead(
             state = fieldMark,
             session = session,
             generation = s.generation,
             captureReady = protection.phase.captureReady,
         ) { current ->
-            if (fieldAsk.live) {
+            val foregroundOk = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                window.decorView.hasWindowFocus()
+            if (fieldAsk.live && foregroundOk) {
                 UserAsk.answerField(this@FullscreenActivity, fieldAsk.id, current)
                 if (fieldAsk.live) fieldMark.problem = tr(S.field_changed)
             }
@@ -404,10 +427,12 @@ class FullscreenActivity : PageActivity() {
                 val pw = if (aspect > boxAspect) maxWidth else maxHeight * aspect
                 val ph = pw / aspect
                 Box(Modifier.size(pw, ph).glowBorder(mode, 22.dp, width = 3.dp, pad = 10.dp)) {
+                    val liveInputReady = protection.phase.showLivePreview && demand == ProtectionDemand.LIVE_OPEN &&
+                        !fieldSelecting && !querySheetOpen
                     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(Palette.ink).onSizeChanged { picSize = it }
                         .onGloballyPositioned { picAt = it.positionInWindow() }
-                        .pointerInput(session, takenOver, marking, fieldSelecting, querySheetOpen, edges) {
-                            if (fieldSelecting || querySheetOpen) return@pointerInput
+                        .pointerInput(session, takenOver, marking, liveInputReady, edges) {
+                            if (!liveInputReady) return@pointerInput
                             awaitEachGesture {
                                 val down = awaitFirstDown()
                                 // 1.4.0-beta11 (DESIGN §4.1): a finger that starts in the system's gesture area (home,

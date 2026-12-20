@@ -135,6 +135,7 @@ class StrongConfirmActivity : ComponentActivity() {
     private var actionBar: LinearLayout? = null
     private var denyBtn: TextView? = null
     private var confirmBtn: StrongConfirmButtonView? = null
+    private val secureHostToken = Any()
 
     private fun currentDisplayId(): Int =
         runCatching { display?.displayId }.getOrNull()
@@ -300,15 +301,18 @@ class StrongConfirmActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Surface.registerSecureHost(secureHostToken)
         Overlay.fullscreenShown(true)
     }
 
     override fun onStop() {
+        Surface.unregisterSecureHost(secureHostToken)
         Overlay.fullscreenShown(false)
         super.onStop()
     }
 
     override fun onDestroy() {
+        Surface.unregisterSecureHost(secureHostToken)
         if (liveActivityRef?.get() === this) liveActivityRef = null
         runCatching { bioCancel?.cancel() }
         super.onDestroy()

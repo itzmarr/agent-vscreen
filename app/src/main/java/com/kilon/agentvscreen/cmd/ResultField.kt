@@ -146,11 +146,27 @@ internal fun fieldElements(height: Int, nodes: List<El>, ocr: List<VScreenOcr.It
         val glyphs = item.glyphs.filter { it.ch.isNotBlank() && !it.box.isEmpty }
         if (glyphs.isNotEmpty() && glyphs.joinToString("") { it.ch }.filterNot(Char::isWhitespace) == item.text.filterNot(Char::isWhitespace)) {
             var anyOwned = false
+            var unownedValueGlyph = false
+            val itemOwners = HashSet<Int>()
             for (g in glyphs) {
                 val owners = cand.indices.filter { cand[it].box.contains(g.box.centerX(), g.box.centerY()) }
-                val least = owners.minOfOrNull { boxArea(cand[it].box) } ?: continue
+                val least = owners.minOfOrNull { boxArea(cand[it].box) }
+                if (least == null) {
+                    if (g.ch.any { it.isDigit() || it in "-+−¥\$€£%.,℃°/" }) unownedValueGlyph = true
+                    continue
+                }
                 anyOwned = true
-                owners.filter { boxArea(cand[it].box) == least }.forEach { glyphHits[it] += Rect(g.box) to g.ch }
+                owners.filter { boxArea(cand[it].box) == least }.forEach {
+                    itemOwners += it
+                    glyphHits[it] += Rect(g.box) to g.ch
+                }
+            }
+            // Never accept truncated digits when an OCR line also drew an unowned sign, currency, or numeric glyph
+            // outside the tree node's bounds (e.g. "-100" where the tree box only wraps "100").
+            if (anyOwned && unownedValueGlyph) {
+                itemOwners.forEach { glyphHits[it].clear(); disputed += Rect(cand[it].box) }
+                consumed += wi
+                return@forEachIndexed
             }
             if (anyOwned) consumed += wi
             return@forEachIndexed
@@ -211,7 +227,14 @@ internal fun rightToLeft(text: String): Boolean {
     return false
 }
 
-private fun sameRow(a: Rect, b: Rect) = abs(b.centerY() - a.centerY()) * 2 <= minOf(a.height(), b.height())
+private fun sameRow(a: Rect, b: Rect): Boolean {
+    val minH = minOf(a.height(), b.height())
+    if (minH <= 0) return false
+    val overlap = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+    return overlap * 2 >= minH || abs(b.centerY() - a.centerY()) * 2 <= minH
+}
+
+private fun edgePad(a: Rect, b: Rect): Int = minOf(6, minOf(a.height(), b.height()) / 6).coerceAtLeast(0)
 
 private fun sameColumn(a: Rect, b: Rect): Boolean {
     val overlap = minOf(a.right, b.right) - maxOf(a.left, b.left)
@@ -309,13 +332,99 @@ internal class FieldPage(
         }
     }
 
-    private fun inferLayout(label: El, value: El): FieldLayout {
+    private fun detectLayout(label: El, value: El): FieldLayout? {
         val a = label.box; val b = value.box
+        val pad = edgePad(a, b)
         val rtl = rightToLeft(label.text)
-        if ((if (rtl) b.right <= a.left else b.left >= a.right) && sameRow(a, b)) return FieldLayout.BESIDE
-        if (b.top >= a.bottom && sameColumn(a, b)) return FieldLayout.BELOW
-        if (b.bottom <= a.top && sameColumn(a, b)) return FieldLayout.ABOVE
-        return FieldLayout.BESIDE
+        if (sameRow(a, b)) {
+            val onValueSide = if (rtl) b.right <= a.left + pad && b.centerX() < a.centerX()
+                else b.left >= a.right - pad && b.centerX() > a.centerX()
+            return if (onValueSide) FieldLayout.BESIDE else null
+        }
+        if (sameColumn(a, b)) {
+            val maxGap = minOf(a.height(), b.height()) * 5 / 2
+            val belowGap = b.top - a.bottom
+            if (belowGap in -pad..maxGap && b.centerY() > a.centerY()) return FieldLayout.BELOW
+            val aboveGap = a.top - b.bottom
+            if (aboveGap in -pad..maxGap && b.centerY() < a.centerY()) return FieldLayout.ABOVE
+        }
+        return null
+    }
+
+    private fun inferLayout(label: El, value: El): FieldLayout = detectLayout(label, value) ?: FieldLayout.BESIDE
+
+    /**
+     * Immediate step-2 picker validation on a frozen capture so invalid pairs never trap the user at step 3 with
+     * misleading "page changed" messages.
+     */
+    internal fun validateStep2(value: El, label: El) {
+        if (label == value || label.box == value.box) {
+            throw ActionError("INVALID_ARGS", tr(S.field_pick_same_cell))
+        }
+        if (cells.count { fieldWordsAgree(it.text, label.text) } > 1) {
+            throw ActionError("AMBIGUOUS", tr(S.field_label_duplicate, label.text))
+        }
+        val layout = detectLayout(label, value)
+        if (layout == null) {
+            val rtl = rightToLeft(label.text)
+            val pad = edgePad(label.box, value.box)
+            val reversedRow = sameRow(label.box, value.box) && (
+                if (rtl) value.box.left >= label.box.right - pad && value.box.centerX() > label.box.centerX()
+                else value.box.right <= label.box.left + pad && value.box.centerX() < label.box.centerX()
+            )
+            if (reversedRow) {
+                throw ActionError("INVALID_ARGS", tr(S.field_pick_order_reversed, label.text, value.text))
+            }
+            throw ActionError("INVALID_ARGS", tr(S.field_pick_bad_relation, value.text, label.text))
+        }
+        if (layout == FieldLayout.BESIDE) {
+            if (excluded.any { slotMatches(label, FieldLayout.BESIDE, it) }) {
+                throw ActionError("NOT_FOUND", tr(S.field_missing))
+            }
+            val matches = cells.filter { it !== label && slotMatches(label, FieldLayout.BESIDE, it.box) }
+            if (matches.size > 1) throw ActionError("AMBIGUOUS", tr(S.field_ambiguous))
+            if (matches.singleOrNull() != value) throw ActionError("NOT_FOUND", tr(S.field_missing))
+        } else {
+            val below = layout == FieldLayout.BELOW
+            fun gap(b: Rect) = if (below) b.top - label.box.bottom else label.box.top - b.bottom
+            val column = cells.filter { it !== label && gap(it.box) >= -edgePad(label.box, it.box) && sameColumn(label.box, it.box) &&
+                (if (below) it.box.centerY() > label.box.centerY() else it.box.centerY() < label.box.centerY()) }
+            val first = column.minByOrNull { gap(it.box) }
+            if (first != value) throw ActionError("NOT_FOUND", tr(S.field_missing))
+            val parsed = FieldValue.parse(value.text)
+            val numeric = parsed.number != null
+            val firstGap = gap(first.box).coerceAtLeast(0)
+            val farEdge = firstGap + first.box.height()
+            if (excluded.any { sameColumn(label.box, it) && gap(it) in -edgePad(label.box, it)..farEdge }) {
+                throw ActionError("NOT_FOUND", tr(S.field_missing))
+            }
+            if (below) {
+                val localEnd = if (numeric) farEdge + minOf(label.box.height(), first.box.height())
+                    else farEdge + minOf(label.box.height(), first.box.height()) / 2
+                if (column.any { other ->
+                    other !== first && (sameRow(first.box, other.box) ||
+                        ((gap(other.box) <= localEnd || (numeric && slotMatches(label, layout, other.box))) &&
+                            FieldValue.parse(other.text).let { (it.number != null) == numeric && it.unit == parsed.unit }))
+                }) throw ActionError("AMBIGUOUS", tr(S.field_ambiguous))
+            }
+        }
+    }
+
+    /**
+     * Step-3 picker validation + selection on a frozen capture: gives explicit geometric reasons instead of
+     * misreporting user tap errors as STALE_ELEMENT ("page changed").
+     */
+    internal fun validateAndSelect(value: El, label: El, page: El): FieldMatch {
+        val topAnchor = if (value.box.top < label.box.top) value else label
+        if (page == value || page == label || page.box == value.box || page.box == label.box ||
+            page.box.bottom > topAnchor.box.top + edgePad(page.box, topAnchor.box)) {
+            throw ActionError("INVALID_ARGS", tr(S.field_pick_page_above, topAnchor.text))
+        }
+        if (cells.count { fieldWordsAgree(it.text, page.text) } > 1) {
+            throw ActionError("AMBIGUOUS", tr(S.field_page_duplicate, page.text))
+        }
+        validateStep2(value, label)
+        return select(value, label, page)
     }
 
     fun select(value: El, label: El, page: El): FieldMatch {
@@ -341,15 +450,19 @@ internal class FieldPage(
 
     private fun slotMatches(label: El, layout: FieldLayout, b: Rect): Boolean {
         val a = label.box
+        val pad = edgePad(a, b)
         return when (layout) {
             FieldLayout.BESIDE -> {
                 val rtl = rightToLeft(label.text)
-                (if (rtl) b.right <= a.left else b.left >= a.right) && sameRow(a, b)
+                (if (rtl) b.right <= a.left + pad && b.centerX() < a.centerX()
+                    else b.left >= a.right - pad && b.centerX() > a.centerX()) && sameRow(a, b)
             }
             FieldLayout.BELOW, FieldLayout.ABOVE -> {
-                val gap = if (layout == FieldLayout.BELOW) b.top - a.bottom else a.top - b.bottom
+                val below = layout == FieldLayout.BELOW
+                val gap = if (below) b.top - a.bottom else a.top - b.bottom
                 // A headline-sized number must not extend the reach across several cards.
-                gap in 0..(minOf(a.height(), b.height()) * 5 / 2) && sameColumn(a, b)
+                gap in -pad..(minOf(a.height(), b.height()) * 5 / 2) && sameColumn(a, b) &&
+                    (if (below) b.centerY() > a.centerY() else b.centerY() < a.centerY())
             }
         }
     }
@@ -358,7 +471,7 @@ internal class FieldPage(
         if (activity != rule.activity) fieldChanged()
         val page = unique(cells.filter { fieldWordsAgree(it.text, rule.page) })
         val label = unique(cells.filter { fieldWordsAgree(it.text, rule.label) })
-        if (page.box.bottom > label.box.top) fieldChanged()
+        if (page.box.bottom > label.box.top + edgePad(page.box, label.box)) fieldChanged()
         // Never skip a nearer cell to find a compatible value.
         val value = when (rule.layout) {
             FieldLayout.BESIDE -> {
@@ -368,19 +481,20 @@ internal class FieldPage(
             FieldLayout.BELOW, FieldLayout.ABOVE -> {
                 val below = rule.layout == FieldLayout.BELOW
                 fun gap(b: Rect) = if (below) b.top - label.box.bottom else label.box.top - b.bottom
-                val column = cells.filter { it !== label && it !== page && it.box.top >= page.box.bottom &&
-                    gap(it.box) >= 0 && sameColumn(label.box, it.box) }
+                val column = cells.filter { it !== label && it !== page && it.box.top + edgePad(page.box, it.box) >= page.box.bottom &&
+                    gap(it.box) >= -edgePad(label.box, it.box) && sameColumn(label.box, it.box) &&
+                    (if (below) it.box.centerY() > label.box.centerY() else it.box.centerY() < label.box.centerY()) }
                 val first = column.minByOrNull { gap(it.box) }
                     ?.takeIf { slotMatches(label, rule.layout, it.box) }
                     ?: throw ActionError("NOT_FOUND", tr(S.field_missing))
-                val farEdge = gap(first.box) + first.box.height()
-                if (excluded.any { sameColumn(label.box, it) && gap(it) in 0..farEdge })
+                val farEdge = gap(first.box).coerceAtLeast(0) + first.box.height()
+                if (excluded.any { sameColumn(label.box, it) && gap(it) in -edgePad(label.box, it)..farEdge })
                     throw ActionError("NOT_FOUND", tr(S.field_missing))
                 // An inserted numeric reading may push the previous one just outside the normal slot.
                 // For vertical text values (e.g. Settings list subtitles), only treat a tightly stacked
-                // sibling inside the same item as a competitor, not the next list row separated by a row margin.
+                // sibling inside the same item as a competitor, never an evenly spaced next list row.
                 val localEnd = if (rule.numeric) farEdge + minOf(label.box.height(), first.box.height())
-                    else farEdge + maxOf(gap(first.box) * 2, minOf(label.box.height(), first.box.height()) / 2)
+                    else farEdge + minOf(label.box.height(), first.box.height()) / 2
                 if (column.any { other ->
                     other !== first && (sameRow(first.box, other.box) ||
                         ((gap(other.box) <= localEnd || (rule.numeric && slotMatches(label, rule.layout, other.box))) &&

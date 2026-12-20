@@ -2,6 +2,7 @@ package com.kilon.agentvscreen.ui
 
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,7 +79,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -120,6 +123,8 @@ internal fun ReviewPane(
         mutableStateListOf<String?>().apply { queryGroup?.taps?.forEach { add(it.markers.singleOrNull()) } }
     }
     var querySaved by remember(r) { mutableStateOf(false) }
+    var savingQuery by remember(r) { mutableStateOf(false) }
+    BackHandler(enabled = pickingOutput) { pickingOutput = false }
     if (pickingOutput && queryGroup != null && !screenGone) {
         LocalFieldSelectPane(
             session = r.session,
@@ -143,7 +148,9 @@ internal fun ReviewPane(
         )
         return
     }
-    LaunchedEffect(Unit) { onProtectionDemand(ProtectionDemand.LIVE_OPEN) }
+    LaunchedEffect(savingQuery) {
+        onProtectionDemand(if (savingQuery) ProtectionDemand.CAPTURE_NEUTRAL else ProtectionDemand.LIVE_OPEN)
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -172,6 +179,8 @@ internal fun ReviewPane(
                         outputs = queryOutputs,
                         markers = markers,
                         saved = querySaved,
+                        protection = protection,
+                        onSavingChanged = { savingQuery = it },
                         onSaved = { querySaved = true },
                         status = queryStatus,
                         onPickOutput = { pickingOutput = true },
@@ -191,17 +200,17 @@ internal fun ReviewPane(
         Row(Modifier.fillMaxWidth().glassSheet(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // 1.4.0-beta11: discarding asks once more (it cannot be undone).
-            if (querySaved) TextButton(onClick = { Teach.clearResult(ctx); onLeave() }) {
+            if (querySaved) TextButton(enabled = !savingQuery, onClick = { Teach.clearResult(ctx); onLeave() }) {
                 Text(tr(S.connect_done), fontWeight = FontWeight.SemiBold)
-            } else TextButton(onClick = { if (sure) { discard(ctx, r); onLeave() } else sure = true }) {
+            } else TextButton(enabled = !savingQuery, onClick = { if (sure) { discard(ctx, r); onLeave() } else sure = true }) {
                 Text(if (sure) tr(S.asks_discard_for_sure) else tr(S.asks_discard), color = if (sure) Palette.stopped else Color.Unspecified)
             }
             Spacer(Modifier.weight(1f))
             // 1.4.0-beta11: 重录 stays on this page (the live pane); without the screen it is off and says why.
-            OutlinedButton(enabled = !screenGone, onClick = onAgain, modifier = Modifier.height(48.dp)) {
+            OutlinedButton(enabled = !screenGone && !savingQuery, onClick = onAgain, modifier = Modifier.height(48.dp)) {
                 Text(if (screenGone) tr(S.fullscreen_activity_background_screen_closed_cannot_record) else tr(S.teach_review_record_again))
             }
-            Button(enabled = name.isNotBlank() && keep.isNotEmpty() && r.app != null, onClick = { save(ctx, r, name, steps, params, keep); onLeave() }, modifier = Modifier.height(48.dp)) {
+            Button(enabled = !savingQuery && name.isNotBlank() && keep.isNotEmpty() && r.app != null, onClick = { save(ctx, r, name, steps, params, keep); onLeave() }, modifier = Modifier.height(48.dp)) {
                 Text(tr(S.automation_save), fontWeight = FontWeight.SemiBold)
             }
         }
@@ -290,6 +299,8 @@ private fun QueryDraftCard(
     outputs: List<FieldRule>,
     markers: MutableList<String?>,
     saved: Boolean,
+    protection: WindowProtectionHandle,
+    onSavingChanged: (Boolean) -> Unit,
     onSaved: () -> Unit,
     status: String?,
     onPickOutput: () -> Unit,
@@ -300,10 +311,18 @@ private fun QueryDraftCard(
     val ctx = LocalContext.current
     var request by remember(lesson) { mutableStateOf<QuerySave?>(null) }
 
+    LaunchedEffect(request != null) { onSavingChanged(request != null) }
+    DisposableEffect(Unit) { onDispose { onSavingChanged(false) } }
+
     LaunchedEffect(request) {
         val save = request ?: return@LaunchedEffect
         val job = currentCoroutineContext()[Job]
         try {
+            val ready = withTimeoutOrNull(2_000L) { protection.neutralCaptureReady.first { it } } == true
+            if (!ready) {
+                onStatus(tr(S.field_unavailable))
+                return@LaunchedEffect
+            }
             withContext(Dispatchers.IO) {
                 saveLocalQueryFromLesson(ctx, lesson, save.name, save.markers, save.outputs, save.epoch) { job?.isActive == false }
             }

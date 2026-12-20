@@ -284,7 +284,7 @@ internal fun a11yRaw(tree: com.kilon.agentvscreen.core.A11yTree.Snapshot, width:
     }
     tree.roots.forEach { walk(it, false) }
     // A nearby text node is not proof that a duplicated field or exclusion mask is redundant.
-    if (keepCells) return raw.distinctBy { listOf(it.key, it.box, it.password, it.editable, it.search, it.fieldExcluded, it.textBoxes) }
+    if (keepCells) return raw.distinctBy { listOf(it.key, it.box, it.pkg, it.password, it.editable, it.search, it.fieldExcluded, it.textBoxes) }
     // Same element at (nearly) the same place: once.
     val out = ArrayList<El>()
     for (r in raw) if (out.none { it.key == r.key && Math.abs(it.box.centerX() - r.box.centerX()) <= 20 && Math.abs(it.box.centerY() - r.box.centerY()) <= 20 }) out += r
@@ -519,7 +519,8 @@ internal fun VScreenOffloadHandler.snapshot(d: VScreenDisplay, freshMs: Long = 1
         val t0 = SystemClock.elapsedRealtime()
         d.requestFreshFrame()
         d.awaitFrameAfter(t0, freshMs)
-        val fv = d.latestWithVersion()
+        if (d.needsUsableRecovery()) d.awaitUsableFrame(700L)
+        val fv = d.latestUsableWithVersion()
         val frameEpochMs = System.currentTimeMillis()
         val a11yF = snapPool.submit<List<El>> { a11yRaw(d, keepCells = fields) }
         fun readTree(): List<El> = try {

@@ -91,6 +91,7 @@ internal suspend fun openQueryScreen(ctx: Context, targetPkg: String, queryId: S
             val state = BackgroundOperation.state.value
             val id = state.displayId
             val reuse = id != null && id > 0 && ManualScreen.isManual(state.ownerSessionId) &&
+                BackgroundOperation.manualQueryReady(state, state.generation, Control.epoch, held = true) &&
                 runCatching { VScreenShell.topPackage(id) }.getOrNull() == targetPkg
             if (!reuse) ManualScreen.open(ctx.applicationContext, targetPkg).getOrThrow()
         }
@@ -246,9 +247,13 @@ internal fun FullscreenQuerySheet(
         val go = launch ?: return@LaunchedEffect
         try {
             val ready = withTimeoutOrNull(2_000L) { protection.neutralCaptureReady.first { it } } == true
-            if (!ready || go.cancel.get() || !resumed.get()) return@LaunchedEffect
+            if (!ready) {
+                problem = tr(S.field_unavailable)
+                return@LaunchedEffect
+            }
+            if (go.cancel.get() || !foreground()) return@LaunchedEffect
             val result = withContext(NonCancellable + Dispatchers.IO) {
-                runLocalQuery(ctx, go.item, go.option, generation, go.epoch) { go.cancel.get() || !resumed.get() }
+                runLocalQuery(ctx, go.item, go.option, generation, go.epoch) { go.cancel.get() || !foreground() }
             }
             captureBackdrop()
             val key = QueryResultKey(go.item.id, go.item.serial, go.option, generation)
@@ -289,7 +294,11 @@ internal fun FullscreenQuerySheet(
 
     fun executePrivate(id: String) {
         val b = broker ?: return
-        if (!privateReady() || privateBusy) return
+        if (privateBusy) return
+        if (!privateReady()) {
+            privateErr = true
+            return
+        }
         privateBusy = true; privateErr = false
         val ep = Control.epoch
         val stop = AtomicBoolean()

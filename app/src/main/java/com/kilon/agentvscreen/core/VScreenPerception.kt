@@ -458,7 +458,13 @@ object VScreenPerception {
             val now = SystemClock.elapsedRealtime()
             if (now - pkgAt > 5_000L || pkg == null) { pkg = VScreenShell.topPackage(d.displayId); pkgAt = now }
             if (!w.running || d.released) break
-            if (!d.isAllZeroVersion(fv.second) && !ManualScreen.isManual(BackgroundOperation.state.value.ownerSessionId)) {
+            val manualOwned = ManualScreen.isManual(BackgroundOperation.state.value.ownerSessionId)
+            if (manualOwned) {
+                // Manual local/private query screens must not retain background OCR or recording history.
+                Thread.sleep(MIN_GAP_MS)
+                continue
+            }
+            if (!d.isAllZeroVersion(fv.second)) {
                 VScreenRecorder.offer(d, fv.first, fv.second, pkg)
             }
             if (fv.second != lastVersion) {
@@ -612,9 +618,10 @@ object VScreenPerception {
             w.lastReattachOk = null; w.lastReattachVersion = -1L
             return
         }
-        if (w.secure) {
-            // A page that forbids screenshots: black in any capture, not a feed to repair.
-            if (ep != null) { w.stuck = null; AppLogger.info(TAG, "flat picture on display ${d.displayId} is a page that forbids screenshots") }
+        if (w.secure || com.kilon.agentvscreen.ui.Surface.anySecureHostVisible) {
+            // A page that forbids screenshots (or our own display-0 FLAG_SECURE window suppressing virtual-display
+            // composition on MagicOS) is not a dead feed to repair.
+            if (w.secure && ep != null) { w.stuck = null; AppLogger.info(TAG, "flat picture on display ${d.displayId} is a page that forbids screenshots") }
             return
         }
         if (ep == null && !PictureFeed.stuck(now - w.blankSince, w.a11yWhileBlank)) return

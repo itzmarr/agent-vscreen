@@ -67,8 +67,8 @@ private fun moving(d: VScreenDisplay): List<Rect> =
 private fun newestFrame(d: VScreenDisplay): Bitmap? {
     d.catchUp()
     if (d.hasPendingFrame) d.catchUp()
-    if (d.latestAllZero) return null
-    return d.latestFrame()
+    if (d.needsUsableRecovery()) return null
+    return d.latestUsableWithVersion()?.first
 }
 
 /** Inside a screen action: the screen was woken (and unparked) by the action itself. */
@@ -101,11 +101,11 @@ internal fun VScreenOffloadHandler.captureField(sid: String, generation: Long, o
     if (onlyPackage != null && before.substringBefore('/') != onlyPackage)
         throw QueryRefusal("APP_CHANGED", tr(S.local_query_wrong_page))
     d.catchUp()
-    if (d.latestAllZero && d.awaitUsableFrame(700L) == null)
+    if (d.needsUsableRecovery() && d.awaitUsableFrame(700L) == null)
         throw ActionError("NO_FRAME", tr(S.field_unavailable))
     val snap = snapshot(d, fields = true)
     val frame = snap.frame ?: throw ActionError("NO_FRAME", tr(S.vscreen_ask_the_screen_has_no_picture))
-    if (d.isAllZeroVersion(snap.version) || d.latestAllZero)
+    if (d.isAllZeroVersion(snap.version) || d.needsUsableRecovery())
         throw ActionError("NO_FRAME", tr(S.field_unavailable))
     if (snap.staleNote != null || before != snap.activity || before != checkedActivity(d, sid, checkSecure = false) ||
         fieldDisplay(sid, generation) !== d) fieldChanged()

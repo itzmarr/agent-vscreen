@@ -31,7 +31,12 @@ internal fun VScreenOffloadHandler.freshFrameOf(d: VScreenDisplay): Bitmap {
     val t0 = SystemClock.elapsedRealtime()
     d.requestFreshFrame()
     d.awaitFrameAfter(t0, 600)
-    return d.latestFrame() ?: throw ActionError("NO_FRAME", tr(S.vscreen_ask_the_screen_has_no_picture))
+    if (d.needsUsableRecovery()) {
+        return d.awaitUsableFrame(700L)
+            ?: throw ActionError("NO_FRAME", tr(S.vscreen_ask_the_screen_has_no_picture))
+    }
+    return d.latestUsableWithVersion()?.first
+        ?: throw ActionError("NO_FRAME", tr(S.vscreen_ask_the_screen_has_no_picture))
 }
 
 internal data class SpotFilterResult(val kept: List<VScreenSpots.Spot>, val skippedText: Int)

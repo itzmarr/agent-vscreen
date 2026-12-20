@@ -24,6 +24,11 @@ object Surface {
     /** Diagnostic snapshot of the full-screen host window's active security flags (FLAG_SECURE / setHideOverlayWindows). */
     @Volatile internal var hostSecureWindow: Boolean = false
     @Volatile internal var hostHideOverlays: Boolean = false
+    private val secureHosts = java.util.concurrent.ConcurrentHashMap.newKeySet<Any>()
+    /** Process-wide check covering both FullscreenActivity's protected phase and StrongConfirmActivity. */
+    internal val anySecureHostVisible: Boolean get() = hostSecureWindow || secureHosts.isNotEmpty()
+    internal fun registerSecureHost(token: Any) { secureHosts.add(token) }
+    internal fun unregisterSecureHost(token: Any) { secureHosts.remove(token) }
     internal fun reportProtection(secure: Boolean, hideOverlays: Boolean) {
         hostSecureWindow = secure
         hostHideOverlays = hideOverlays
