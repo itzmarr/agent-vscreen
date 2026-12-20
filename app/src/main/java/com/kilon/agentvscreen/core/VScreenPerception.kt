@@ -54,12 +54,17 @@ object VScreenPerception {
         @Volatile var blankSince = 0L
         /** 2.0.4-beta6 ([PictureFeed]): accessibility texts on the last reading taken while the picture was flat. */
         @Volatile var a11yWhileBlank = 0
+        @Volatile var lastBlankProbeAt = 0L
+        @Volatile var blankProbeRunning = false
         /** 2.0.4-beta6: the current stretch of a dead picture feed over a page, null = none. */
         @Volatile var stuck: PictureFeed.Episode? = null
-        /** 2.0.4-beta7: the flat picture is a page that forbids screenshots; looked up once for [secureFor]. */
+        /** 2.0.4-beta7: the flat picture is a page that forbids screenshots; looked up per episode + top package. */
         @Volatile var secure = false
         /** The [blankSince] the [secure] lookup was made for (0 = none yet). */
         @Volatile var secureFor = 0L
+        @Volatile var securePkg: String? = null
+        @Volatile var lastReattachOk: Boolean? = null
+        @Volatile var lastReattachVersion: Long = -1L
         /** 2.0.3-beta2 (#83): background readings in a row that found the picture changed again (an animated screen). */
         var changeStreak = 0
         /** 1.3: which cells keep moving on their own (video, carousel); fed with every frame. */
@@ -337,7 +342,17 @@ object VScreenPerception {
     fun feedBack(displayId: Int) {
         val w = watcher(displayId) ?: return
         if (w.stuck != null) PictureFeed.recoveries++
-        w.stuck = null; w.blankSince = 0L; w.a11yWhileBlank = 0
+        w.stuck = null; w.blankSince = 0L; w.a11yWhileBlank = 0; w.secure = false; w.secureFor = 0L; w.securePkg = null
+    }
+
+    /** Lightweight diagnostic summary of the current perception/feed state for [displayId]. */
+    internal fun feedDiag(displayId: Int): String? = watcher(displayId)?.let { w ->
+        val d = w.d
+        val blankMs = w.blankSince.takeIf { it > 0L }?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0L) } ?: 0L
+        val ep = w.stuck
+        "blank_ms=$blankMs, a11y_while_blank=${w.a11yWhileBlank}, secure=${w.secure}, tries=${ep?.tries ?: 0}, " +
+            "last_reattach_ok=${w.lastReattachOk}, frame_ver=${d.version}, last_reattach_ver=${w.lastReattachVersion}, " +
+            "has_pending=${d.hasPendingFrame}"
     }
 
     /**
@@ -457,6 +472,7 @@ object VScreenPerception {
             } else w.motion?.let { it.feed(now, BooleanArray(it.cols * it.rows)) }
             val uniform = VScreenActivity.uniform(fv.first)
             if (uniform) { if (w.blankSince == 0L) w.blankSince = now } else w.blankSince = 0L
+            probeBlankHealth(w, now, uniform, pkg)
             checkFeed(w, now)
             val forced = w.forceOcr
             val baseGap = maxOf(1_000L, w.ocrMs * 2)
@@ -486,9 +502,14 @@ object VScreenPerception {
                             // 2.0.4-beta7: a flat picture over a page accessibility can read is most often a page that
                             // forbids screenshots; looked up once per flat stretch (one window dump).
                             val flatSince = w.blankSince
-                            if (uniform && flatSince > 0L && w.a11yWhileBlank > 0 && w.secureFor != flatSince) {
-                                w.secureFor = flatSince
-                                w.secure = VScreenShell.secureWindowOn(d.displayId) == true
+                            if (uniform && flatSince > 0L && w.a11yWhileBlank > 0 && (w.secureFor != flatSince || w.securePkg != pkg)) {
+                                val probedPkg = pkg
+                                val isSec = VScreenShell.secureWindowOn(d.displayId) == true
+                                if (w.blankSince == flatSince && w.running && !d.released) {
+                                    w.secure = isSec
+                                    w.secureFor = flatSince
+                                    w.securePkg = probedPkg
+                                }
                             }
                             if (!w.running || d.released || isOcrPaused(d.displayId)) return@execute
                             val r = runCatching { VScreenOcr.recognize(d.displayId, frameCopy, frameVer, accurate = VScreenOcr.accurateEnabled()) }.getOrNull()
@@ -529,6 +550,45 @@ object VScreenPerception {
     }
 
     /**
+     * Decouple lightweight picture-feed health evidence (visible a11y count + FLAG_SECURE check) from full OCR
+     * scheduling so paused/busy OCR never blinds [checkFeed] during a flat-screen episode.
+     */
+    private fun probeBlankHealth(w: Watcher, now: Long, uniform: Boolean, pkg: String?) {
+        if (!uniform || w.blankSince <= 0L) return
+        if (now - w.blankSince < BLANK_MS) return
+        if (w.blankProbeRunning || now - w.lastBlankProbeAt < 3_000L) return
+        val d = w.d
+        val flatSince = w.blankSince
+        w.lastBlankProbeAt = now
+        w.blankProbeRunning = true
+        ocrPool.execute {
+            try {
+                if (!w.running || d.released || w.blankSince != flatSince) return@execute
+                val a11yCount = runCatching {
+                    A11yTree.snapshot(d.displayId).nodes.asSequence()
+                        .filter { it.visible }
+                        .mapNotNull { it.words?.takeIf(String::isNotBlank) }
+                        .take(50).count()
+                }.getOrNull() ?: return@execute
+                if (w.blankSince != flatSince || !w.running || d.released) return@execute
+                w.a11yWhileBlank = a11yCount
+                if (a11yCount > 0 && (w.secureFor != flatSince || w.securePkg != pkg)) {
+                    val isSec = VScreenShell.secureWindowOn(d.displayId) == true
+                    if (w.blankSince == flatSince && w.running && !d.released) {
+                        w.secure = isSec
+                        w.secureFor = flatSince
+                        w.securePkg = pkg
+                    }
+                }
+            } catch (t: Throwable) {
+                AppLogger.warning(TAG, "blank-probe: ${t.message}")
+            } finally {
+                w.blankProbeRunning = false
+            }
+        }
+    }
+
+    /**
      * 2.0.4-beta6 ([PictureFeed]): a picture that stays flat while accessibility reads a page may be a dead capture
      * feed, not the page. 2.0.4-beta7: unless the page forbids screenshots, the same surface is handed over again
      * where the app does not notice it (never detached, never rebuilt), a few times at most; a picture with content
@@ -546,7 +606,8 @@ object VScreenPerception {
                 w.stuck = null
             }
             w.a11yWhileBlank = 0
-            w.secure = false; w.secureFor = 0L
+            w.secure = false; w.secureFor = 0L; w.securePkg = null
+            w.lastReattachOk = null; w.lastReattachVersion = -1L
             return
         }
         if (w.secure) {
@@ -563,8 +624,13 @@ object VScreenPerception {
         if (PictureFeed.next(e.tries, now - e.lastTryAtMs, silent = d.shellOwned) != PictureFeed.Step.SOFT) return
         e.tries++; e.lastTryAtMs = now
         PictureFeed.reattaches++
-        runCatching { d.reattachSurface(hard = false) }
+        val verBefore = d.version
+        val ok = runCatching { d.reattachSurface(hard = false) }
             .onFailure { AppLogger.warning(TAG, "picture feed reattach: ${it.message}") }
+            .getOrDefault(false)
+        w.lastReattachOk = ok
+        w.lastReattachVersion = verBefore
+        AppLogger.info(TAG, "picture feed soft reattach #${e.tries} on display ${d.displayId}: ok=$ok ver_before=$verBefore ver_now=${d.version} has_pending=${d.hasPendingFrame}")
     }
 
     private fun finish(w: Watcher) {

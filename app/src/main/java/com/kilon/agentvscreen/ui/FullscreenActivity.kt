@@ -374,27 +374,31 @@ class FullscreenActivity : PageActivity() {
                                 var end = down.position
                                 var moved = false
                                 var held = false
-                                while (true) {
-                                    val ev = withTimeoutOrNull(16L) { awaitPointerEvent() }
-                                    val elapsed = SystemClock.uptimeMillis() - t0
-                                    if (!takenOver && !moved && !held) {
-                                        hold = ((elapsed - 100L) / 400f).clampIn(0f, 1f); holdAt = down.position
-                                        if (hold >= 1f) {
-                                            held = true; hold = 0f
-                                            BackgroundOperation.beginTakeover(session)
+                                var ended = false
+                                try {
+                                    while (true) {
+                                        val ev = withTimeoutOrNull(16L) { awaitPointerEvent() }
+                                        val elapsed = SystemClock.uptimeMillis() - t0
+                                        if (!takenOver && !moved && !held) {
+                                            hold = ((elapsed - 100L) / 400f).clampIn(0f, 1f); holdAt = down.position
+                                            if (hold >= 1f) {
+                                                held = true; hold = 0f
+                                                BackgroundOperation.beginTakeover(session)
+                                            }
                                         }
+                                        if (ev == null) continue
+                                        val ch = ev.changes.firstOrNull() ?: break
+                                        end = ch.position
+                                        if (live && ch.pressed) map(end, size.width.toFloat(), size.height.toFloat())?.let { com.kilon.agentvscreen.core.UserTouch.move(it.first, it.second) }
+                                        if (hypot(end.x - down.position.x, end.y - down.position.y) > viewConfiguration.touchSlop) { moved = true; hold = 0f }
+                                        if (takenOver) ch.consume()
+                                        if (!ch.pressed) { ended = true; break }
                                     }
-                                    if (ev == null) continue
-                                    val ch = ev.changes.firstOrNull() ?: break
-                                    end = ch.position
-                                    if (live && ch.pressed) map(end, size.width.toFloat(), size.height.toFloat())?.let { com.kilon.agentvscreen.core.UserTouch.move(it.first, it.second) }
-                                    if (hypot(end.x - down.position.x, end.y - down.position.y) > viewConfiguration.touchSlop) { moved = true; hold = 0f }
-                                    if (takenOver) ch.consume()
-                                    if (!ch.pressed) break
+                                } finally {
+                                    hold = 0f
+                                    if (live && !ended) com.kilon.agentvscreen.core.UserTouch.cancel()
                                 }
-                                hold = 0f
-                                val ms = SystemClock.uptimeMillis() - t0
-                                if (live) {
+                                if (live && ended) {
                                     val b = map(end, size.width.toFloat(), size.height.toFloat())
                                     com.kilon.agentvscreen.core.UserTouch.up(b?.first ?: -1, b?.second ?: -1)
                                 } else if (takenOver) {

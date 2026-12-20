@@ -98,7 +98,8 @@ internal fun diagReport(context: android.content.Context, request: DiagRequest =
                     now != null -> "flat over a readable page, ${now.tries} silent reconnect(s) this time"
                     else -> "ok"
                 }
-                appendLine("picture feed: $state; reconnects ${pf.reattaches}, came back ${pf.recoveries}")
+                val detail = shown?.let { com.kilon.agentvscreen.core.VScreenPerception.feedDiag(it.displayId) }
+                appendLine("picture feed: $state; reconnects ${pf.reattaches}, came back ${pf.recoveries}" + (detail?.let { " ($it)" } ?: ""))
             }
             append("hold: ${ActHold.diagSummary()}")
         }, topics = screenTopics)
