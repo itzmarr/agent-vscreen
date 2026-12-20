@@ -356,27 +356,21 @@ internal fun LessonsList(tick: Int) {
     var queryDetail by remember { mutableStateOf<com.kilon.agentvscreen.cmd.LocalQuery?>(null) }
 
     LaunchedEffect(tick) {
-        withContext(Dispatchers.IO) {
-            val nextKept = VScreenMap.allKept()
-            val nextQueries = runCatching { com.kilon.agentvscreen.cmd.LocalQueries.list(ctx) }.getOrDefault(emptyList())
-            val nextAside = if (com.kilon.agentvscreen.cmd.LocalQueries.setAside > 0) {
-                com.kilon.agentvscreen.cmd.LocalQueries.setAside.also { com.kilon.agentvscreen.cmd.LocalQueries.seenSetAside() }
-            } else setAside
-            kept = nextKept
-            queries = nextQueries
-            setAside = nextAside
-            loaded = true
+        com.kilon.agentvscreen.core.VScreenMap.revision.collect {
+            withContext(Dispatchers.IO) {
+                val nextKept = VScreenMap.allKept()
+                val nextQueries = runCatching { com.kilon.agentvscreen.cmd.LocalQueries.list(ctx) }.getOrDefault(emptyList())
+                val nextAside = if (com.kilon.agentvscreen.cmd.LocalQueries.setAside > 0) {
+                    com.kilon.agentvscreen.cmd.LocalQueries.setAside.also { com.kilon.agentvscreen.cmd.LocalQueries.seenSetAside() }
+                } else setAside
+                kept = nextKept
+                queries = nextQueries
+                setAside = nextAside
+                loaded = true
+            }
         }
     }
 
-    // 2.0.2-beta2: import, export and share, reachable even when nothing is kept yet (to import).
-    top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth()) {
-        top.yukonga.miuix.kmp.preference.ArrowPreference(
-            title = tr(S.kept_share_title),
-            summary = tr(S.kept_share_entry_summary),
-            onClick = { nav.go(Route.KeptShare) },
-        )
-    }
     if (!loaded) return
     if (kept.isEmpty() && queries.isEmpty() && setAside == 0) {
         EmptyState(
@@ -619,12 +613,14 @@ fun AppRoutinesPage(pkg: String) {
     }
 
     LaunchedEffect(pkg, app.tick) {
-        withContext(Dispatchers.IO) {
-            val nextKept = VScreenMap.keptOf(pkg)
-            val nextQueries = runCatching { com.kilon.agentvscreen.cmd.LocalQueries.list(ctx).filter { it.pkg == pkg } }.getOrDefault(emptyList())
-            kept = nextKept
-            queries = nextQueries
-            loaded = true
+        com.kilon.agentvscreen.core.VScreenMap.revision.collect {
+            withContext(Dispatchers.IO) {
+                val nextKept = VScreenMap.keptOf(pkg)
+                val nextQueries = runCatching { com.kilon.agentvscreen.cmd.LocalQueries.list(ctx).filter { it.pkg == pkg } }.getOrDefault(emptyList())
+                kept = nextKept
+                queries = nextQueries
+                loaded = true
+            }
         }
     }
 

@@ -61,6 +61,8 @@ internal object VScreenMap {
     @Volatile private var appContext: Context? = null
     private val cache = HashMap<String, AppMap>()
     private val filePkgCache = HashMap<String, Pair<Long, String>>()
+    private val changes = StateRevision()
+    internal val revision = changes.changes
 
     fun init(context: Context) { if (appContext == null) appContext = context.applicationContext }
 
@@ -90,12 +92,13 @@ internal object VScreenMap {
     @Synchronized fun save(m: AppMap) {
         val f = file(m.pkg) ?: return
         runCatching {
-            if (m.empty()) { f.delete(); filePkgCache.remove(f.name); return }
+            if (m.empty()) { f.delete(); filePkgCache.remove(f.name); changes.changed(); return }
             f.writeText(JSONObject().put("package", m.pkg).put("seq", m.seq)
                 .put("notes", JSONArray(m.notes.map { it.json() }))
                 .put("segments", JSONArray(m.segments.map { it.json() }))
                 .put("profile", JSONObject(m.profile as Map<*, *>)).toString(1))
             filePkgCache[f.name] = f.lastModified() to m.pkg
+            changes.changed()
         }.onFailure { AppLogger.warning(TAG, "save(${m.pkg}): ${it.message}") }
     }
 

@@ -290,8 +290,6 @@ fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp
     var portShown by remember { mutableIntStateOf(ApiConfig.port) }
     val steps = rememberConnectionSteps(refreshed)
     MiuixLazyPage(tr(S.app_connect), back = !tab, bottom = bottom) {
-        // 2.0.4-beta3 (rainbow: the checks pushed the connected agents down): one row, plus only what needs the user.
-        item(key = "connection-status") { ConnectionSummary(steps) { editPort = true } }
         // 2.0.0-beta11 (rainbow: left the wizard while the agent was still connecting; nothing showed here). A cloud agent
         // exists only once its pairing is approved, so a pairing still waiting is listed here, above the connected ones.
         if (pairings.isNotEmpty()) item(key = "pairing") {
@@ -371,6 +369,7 @@ fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp
         Group {
             ArrowPreference(title = tr(S.connect_tokens), onClick = { nav.go(Route.Tokens) })
         }
+        ConnectionSummary(steps) { editPort = true }
         } }
     }
     if (editPort) PortDialog(onDone = { editPort = false; portShown = ApiConfig.port; refreshed++ })

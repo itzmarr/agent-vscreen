@@ -530,6 +530,7 @@ fun MiuixPage(
     actions: @Composable RowScope.() -> Unit = {},
     marqueeTitle: Boolean = false,
     resetScrollKey: Any? = null,
+    floatingActionButton: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val nav = LocalNav.current
@@ -561,6 +562,7 @@ fun MiuixPage(
                     color = barColor, navigationIcon = navigation, actions = actions)
             }
         },
+        floatingActionButton = floatingActionButton,
     ) { pad ->
         Box(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
             Column(
@@ -587,6 +589,7 @@ fun MiuixLazyPage(
      * title, such as a filter. It sits at the end of the large title's line and moves into the bar once that folds.
      */
     titleEnd: (@Composable () -> Unit)? = null,
+    floatingActionButton: @Composable () -> Unit = {},
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     val nav = LocalNav.current
@@ -608,6 +611,7 @@ fun MiuixLazyPage(
                 else TopAppBar(title = title, scrollBehavior = bar, color = barColor, navigationIcon = navigation, actions = actions)
             }
         },
+        floatingActionButton = floatingActionButton,
     ) { pad ->
         Box(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
             androidx.compose.foundation.lazy.LazyColumn(

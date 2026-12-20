@@ -70,10 +70,12 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.extended.Import
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -162,15 +164,28 @@ fun RecordsTab(bottom: Dp) {
         past.forEach { l -> val header = dayOf(l.at); if (header != label) { label = header; rows += header }; rows += l }
         rows
     }
-    MiuixLazyPage(tr(S.app_records), back = false, bottom = bottom, titleEnd = if (whoList.size < 2 || filter == Filter.LESSONS || filter == Filter.PLANS) null else { {
-        Row(Modifier.clip(RoundedCornerShape(50)).background(if (who != null) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.surfaceContainer)
-            .clickable { picking = true }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(who?.let { com.kilon.agentvscreen.api.Agents.name(it) } ?: tr(S.records_every_agent), fontSize = 13.sp,
-                color = if (who != null) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface, maxLines = 1, softWrap = false,
-                modifier = Modifier.widthIn(max = 200.dp).scrollIfLong())
-            Text(" ▾", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        }
-    } }) {
+    MiuixLazyPage(
+        tr(S.app_records),
+        back = false,
+        bottom = bottom,
+        titleEnd = if (whoList.size < 2 || filter == Filter.LESSONS || filter == Filter.PLANS) null else { {
+            Row(Modifier.clip(RoundedCornerShape(50)).background(if (who != null) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.surfaceContainer)
+                .clickable { picking = true }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(who?.let { com.kilon.agentvscreen.api.Agents.name(it) } ?: tr(S.records_every_agent), fontSize = 13.sp,
+                    color = if (who != null) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface, maxLines = 1, softWrap = false,
+                    modifier = Modifier.widthIn(max = 200.dp).scrollIfLong())
+                Text(" ▾", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            }
+        } },
+        floatingActionButton = {
+            if (filter == Filter.LESSONS) {
+                KeptImportFab(
+                    modifier = Modifier.padding(end = 6.dp, bottom = bottom),
+                    onClick = { nav.go(Route.KeptShare) },
+                )
+            }
+        },
+    ) {
         item(key = "chips") {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Edge.text, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Filter.ALL to tr(S.records_all), Filter.TASKS to tr(S.records_tasks), Filter.ASKS to tr(S.records_questions),
@@ -332,8 +347,30 @@ fun SchedulesPage() {
 @Composable
 fun LessonsPage() {
     val app = LocalApp.current
-    MiuixPage(tr(S.records_routines)) {
+    val nav = LocalNav.current
+    MiuixPage(
+        tr(S.records_routines),
+        floatingActionButton = { KeptImportFab(onClick = { nav.go(Route.KeptShare) }) },
+    ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { LessonsList(app.tick) }
+    }
+}
+
+/** Floating circular Miuix button for importing/exporting routines and notes (sits cleanly above the floating nav bar). */
+@Composable
+private fun KeptImportFab(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FloatingActionButton(
+        onClick = onClick,
+        modifier = modifier,
+        containerColor = MiuixTheme.colorScheme.primary,
+        shadowElevation = 6.dp,
+    ) {
+        Icon(
+            MiuixIcons.Import,
+            contentDescription = tr(S.kept_share_title),
+            tint = MiuixTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 
