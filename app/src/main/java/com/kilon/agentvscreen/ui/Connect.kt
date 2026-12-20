@@ -247,16 +247,25 @@ private fun PrivatePairingSection(token: Tokens.Token) {
 @Composable
 private fun rememberRemoteBase(mode: Tailnet.Mode): String? {
     val ts by Tailnet.status.collectAsState()
-    var sysAddr by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { while (true) { sysAddr = HostService.server?.tailAddress; delay(1_000) } }
+    var sysEndpoint by remember { mutableStateOf<Pair<String?, Int>>(null to 0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val srv = HostService.server
+            sysEndpoint = srv?.tailAddress to (srv?.tailBoundPort ?: 0)
+            delay(1_000)
+        }
+    }
     val live = when (mode) {
-        Tailnet.Mode.BUILTIN -> ts.ip?.takeIf { ts.loggedIn }
-        Tailnet.Mode.SYSTEM -> sysAddr
+        Tailnet.Mode.BUILTIN -> ts.ip?.takeIf { ts.loggedIn }?.let { "http://$it:${ApiConfig.port}" }
+        Tailnet.Mode.SYSTEM -> sysEndpoint.first?.let { ip ->
+            val p = sysEndpoint.second.takeIf { it > 0 } ?: ApiConfig.port
+            "http://$ip:$p"
+        }
         else -> null
     }
     var last by remember(mode) { mutableStateOf<String?>(null) }
     if (live != null && live != last) last = live
-    return (live ?: last)?.let { "http://$it:${ApiConfig.port}" }
+    return live ?: last
 }
 
 @Composable
