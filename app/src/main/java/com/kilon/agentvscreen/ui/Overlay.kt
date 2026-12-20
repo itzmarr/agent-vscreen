@@ -110,6 +110,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * The floating window over every app (a system overlay), so the user sees the background screen whatever agent app is
@@ -442,7 +443,7 @@ object Overlay {
         val g = GestureFrame(c)
         val v = ComposeView(c).apply {
             setViewTreeLifecycleOwner(o); setViewTreeSavedStateRegistryOwner(o); setViewTreeViewModelStoreOwner(o)
-            setContent { OverlayContent() }
+            setContent { AvsTheme { OverlayContent() } }
         }
         g.setViewTreeLifecycleOwner(o); g.setViewTreeSavedStateRegistryOwner(o); g.setViewTreeViewModelStoreOwner(o)
         g.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
@@ -1051,7 +1052,10 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
         Mode.IDLE -> if (s.powerSaving) tr(S.overlay_standby_paused_power_saving) else tr(S.look_idle)
         else -> Palette.word(mode)
     }
-    val chip = Color(0xCC12141C)
+    val cs = MiuixTheme.colorScheme
+    val chip = cs.surfaceContainer.copy(alpha = 0.94f)
+    val chipFg = cs.onSurface
+    val chipBorder = cs.dividerLine
     val action: Triple<String, Color, () -> Unit>? = when {
         mine != null -> Triple(tr(S.fullscreen_activity_hand_back_to_agent), Palette.takeover) { val c = octx.applicationContext; val p = mine.pkg; Thread { com.kilon.agentvscreen.core.VScreenOwnership.handBack(c, p, "overlay") }.start() }
         showing -> null // the lesson strip under the window has 完成 / 不教
@@ -1066,29 +1070,26 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
         val mk = (minOf(w.value, h.value) / 200f).clampIn(0.62f, 0.90f)
         Box(Modifier.padding(PAD).width(w).height(h).glowBorder(mode, corner, pad = PAD - 1.dp)) {
             Box(
-                Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(Palette.ink)
+                Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(cs.surfaceContainer)
                     .then(if (s.miniShowControls) Modifier.tapOrEat { if (s.miniTapToExpand) Overlay.fromMini() } else Modifier),
             ) {
                 if (picture != null) picture(owner) else VScreenLiveFrame(owner, Modifier.fillMaxSize())
-                if (s.miniShowControls) {
-                    Box(Modifier.fillMaxWidth().height((32 * mk).dp).background(Brush.verticalGradient(listOf(Color(0x80000000), Color.Transparent))))
-                }
                 val asks = waiting.size + if (review != null || showing) 1 else 0
-                if (asks > 0) Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.Center) { AskMark(22f, asks) }
+                if (asks > 0) Box(Modifier.fillMaxSize().background(cs.surface.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) { AskMark(22f, asks) }
             }
             if (s.miniShowControls) {
                 Row(
                     Modifier.align(Alignment.TopStart).padding(start = (5 * mk).dp, top = (5 * mk).dp).widthIn(max = (w - (56 * mk).dp).coerceAtLeast(36.dp))
-                        .height(CHIP_H * mk).clip(RoundedCornerShape(50)).background(chip).padding(horizontal = (6 * mk).dp),
+                        .height(CHIP_H * mk).shadow(4.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(chip).border(0.8.dp, chipBorder, RoundedCornerShape(50)).padding(horizontal = (6 * mk).dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size((6 * mk).dp).clip(CircleShape).background(if (mode == Mode.ACTING) Brush.sweepGradient(Palette.rainbow) else Brush.linearGradient(listOf(Palette.of(mode), Palette.of(mode)))))
                     Spacer(Modifier.width((4 * mk).dp))
-                    Text(title, color = Color.White, fontSize = (10 * mk).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                    Text(title, color = chipFg, fontSize = (10 * mk).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                 }
                 Row(Modifier.align(Alignment.TopEnd).padding(end = (5 * mk).dp, top = (5 * mk).dp), horizontalArrangement = Arrangement.spacedBy((4 * mk).dp)) {
-                    RoundBtn(Icons.Filled.Fullscreen, tr(S.overlay_full_screen), chip, mk) { Overlay.openFull() }
-                    RoundBtn(Icons.Filled.Close, if (mode == Mode.ACTING || mode == Mode.STANDBY || mode == Mode.TAKEOVER) tr(S.overlay_hide_window) else tr(S.fullscreen_activity_close_screen), chip, mk) { Overlay.closeTapped() }
+                    RoundBtn(Icons.Filled.Fullscreen, tr(S.overlay_full_screen), chip, chipFg, chipBorder, mk) { Overlay.openFull() }
+                    RoundBtn(Icons.Filled.Close, if (mode == Mode.ACTING || mode == Mode.STANDBY || mode == Mode.TAKEOVER) tr(S.overlay_hide_window) else tr(S.fullscreen_activity_close_screen), chip, chipFg, chipBorder, mk) { Overlay.closeTapped() }
                 }
                 if (action != null) {
                     val dark = action.second == Palette.takeover
@@ -1121,30 +1122,27 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
 
     Column(Modifier.padding(PAD).width(w), verticalArrangement = Arrangement.spacedBy((6 * k).dp)) {
         Box(Modifier.width(w).height(h).glowBorder(mode, corner, pad = PAD - 1.dp)) {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(Palette.ink)) {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner)).background(cs.surfaceContainer)) {
                 // The picture: the only layer whose fingers reach the background screen.
                 PictureLayer(owner, k, picture)
                 if (mine != null) Column(
-                    Modifier.fillMaxSize().eatTouches().background(Palette.ink).padding((12 * k).dp),
+                    Modifier.fillMaxSize().eatTouches().background(cs.surfaceContainer).padding((12 * k).dp),
                     verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(Icons.Filled.PanTool, null, tint = Palette.takeover, modifier = Modifier.size((26 * k).dp))
+                    Icon(Icons.Filled.PanTool, null, tint = cs.primary, modifier = Modifier.size((26 * k).dp))
                     Spacer(Modifier.height((6 * k).dp))
-                    Text(tr(S.overlay_is_on_your_main_screen, mineLabel), color = Color.White, fontSize = (12 * k).sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-                    Text(tr(S.overlay_when_done_tap_hand_back), color = Color(0xB3FFFFFF), fontSize = (10 * k).sp, textAlign = TextAlign.Center)
+                    Text(tr(S.overlay_is_on_your_main_screen, mineLabel), color = cs.onSurface, fontSize = (12 * k).sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                    Text(tr(S.overlay_when_done_tap_hand_back), color = cs.onSurfaceVariantSummary, fontSize = (10 * k).sp, textAlign = TextAlign.Center)
                 }
-                // A soft scrim under the pill and buttons keeps them readable on white pages (draws only, no touch).
-                Box(Modifier.fillMaxWidth().height((40 * k).dp).background(Brush.verticalGradient(listOf(Color(0x80000000), Color.Transparent))))
                 // 2.0.0-beta8 (G.4): dragged into top-right corner: overlay only a compact text pill, keeping the preview un-dimmed.
                 if (Overlay.cornerHot.value) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         tr(S.overlay_release_to_shrink_to_the),
-                        color = Color.White,
+                        color = cs.onSurface,
                         fontSize = (12 * k).sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color(0xCC12141C))
+                            .glassSheet(RoundedCornerShape(50))
                             .padding(horizontal = (12 * k).dp, vertical = (5 * k).dp),
                     )
                 }
@@ -1153,32 +1151,32 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
             // 1.4.2-beta6 (rainbow): the bottom bar, like a phone's navigation bar. A tap on the window shows it; press at
             // its height and drag to resize with one finger (the strip is the window's own, see GestureFrame / Overlay.onBar).
             if (Overlay.barShown.value) {
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(Overlay.BAR_ZONE.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x59000000)))),
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(Overlay.BAR_ZONE.dp).background(Brush.verticalGradient(listOf(Color.Transparent, cs.surface.copy(alpha = 0.65f)))),
                     contentAlignment = Alignment.Center) {
-                    Box(Modifier.width((w * 0.3f).coerceIn(40.dp, 140.dp)).height(5.dp).clip(RoundedCornerShape(50)).background(Color(0xE6FFFFFF)))
+                    Box(Modifier.width((w * 0.3f).coerceIn(40.dp, 140.dp)).height(5.dp).clip(RoundedCornerShape(50)).background(cs.primary.copy(alpha = 0.7f)))
                 }
             }
 
             // Title pill: a handle (drag or hold it to move the window, also while you hold the screen).
             Row(
                 Modifier.align(Alignment.TopStart).padding(start = (7 * k).dp, top = (7 * k).dp).widthIn(max = w - (70 * k).dp)
-                    .height(CHIP_H * k).tapOrEat { Overlay.showBar() }.clip(RoundedCornerShape(50)).background(chip)
+                    .height(CHIP_H * k).shadow(4.dp, RoundedCornerShape(50)).tapOrEat { Overlay.showBar() }.clip(RoundedCornerShape(50)).background(chip).border(0.8.dp, chipBorder, RoundedCornerShape(50))
                     .padding(horizontal = (8 * k).dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 1.4.0-beta15 (rainbow): no grip icon; the state dot already marks the pill, and the grip took room from the title.
                 Box(Modifier.size((7 * k).dp).clip(CircleShape).background(if (mode == Mode.ACTING) Brush.sweepGradient(Palette.rainbow) else Brush.linearGradient(listOf(Palette.of(mode), Palette.of(mode)))))
                 Spacer(Modifier.width((5 * k).dp))
-                Text(title, color = Color.White, fontSize = (11 * k).sp, maxLines = 1, fontWeight = FontWeight.Medium, modifier = Modifier.scrollIfLong())
+                Text(title, color = chipFg, fontSize = (11 * k).sp, maxLines = 1, fontWeight = FontWeight.Medium, modifier = Modifier.scrollIfLong())
             }
 
             // Full screen and close, top right. Same places in every state.
             // 1.3.0-beta18: the same height as the title pill, on the same line (rainbow).
             Row(Modifier.align(Alignment.TopEnd).padding(end = (7 * k).dp, top = (7 * k).dp), horizontalArrangement = Arrangement.spacedBy((5 * k).dp)) {
                 // 1.4.0-beta13 (test L2: the bare ↗ was not read as "full screen"): the standard full screen mark, named.
-                RoundBtn(Icons.Filled.Fullscreen, tr(S.overlay_full_screen), chip, k) { Overlay.openFull() }
+                RoundBtn(Icons.Filled.Fullscreen, tr(S.overlay_full_screen), chip, chipFg, chipBorder, k) { Overlay.openFull() }
                 RoundBtn(Icons.Filled.Close, if (mode == Mode.ACTING || mode == Mode.STANDBY || mode == Mode.TAKEOVER) tr(S.overlay_hide_window) else tr(S.fullscreen_activity_close_screen),
-                    chip, k) { Overlay.closeTapped() }
+                    chip, chipFg, chipBorder, k) { Overlay.closeTapped() }
             }
 
             // The one action of this state, bottom centre (one place for all of them): stop, done or hand back.
@@ -1201,7 +1199,8 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
             enter = androidx.compose.animation.expandVertically(ease, expandFrom = Alignment.Top) + fadeIn(androidx.compose.animation.core.tween(Overlay.CARD_MS.toInt())),
             exit = androidx.compose.animation.shrinkVertically(ease, shrinkTowards = Alignment.Top) + fadeOut(androidx.compose.animation.core.tween(160))) {
             val rv = review
-            if (showing) androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().eatTouches().glassDark(RoundedCornerShape((18 * k).dp))
+            val stripShape = RoundedCornerShape((18 * k).dp)
+            if (showing) androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().eatTouches().glassSheet(stripShape).border(1.dp, cs.primary.copy(alpha = 0.30f), stripShape)
                 .padding(horizontal = (12 * k).dp, vertical = (11 * k).dp)
                 .onSizeChanged { sz -> if (sz.height.toFloat() != Overlay.cardH.floatValue) { Overlay.cardH.floatValue = sz.height.toFloat() }; Overlay.fitGroup() }) {
                 LessonStrip(owner, k, withHead = true, onSay = { Surface.openLive(octx, say = true) })
@@ -1291,9 +1290,10 @@ private fun PictureLayer(owner: String, k: Float, picture: (@Composable (String)
         val showHint = Overlay.hintAt.longValue > 0 && now - Overlay.hintAt.longValue < 2500
         AnimatedVisibility(showHint, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) {
             // 1.3.0-beta18: one gesture per line (rainbow: three lines, not one run-on line).
-            Text(tr(S.overlay_hold_0_5_s_to), color = Color.White, fontSize = (11 * k).sp,
+            val cs = MiuixTheme.colorScheme
+            Text(tr(S.overlay_hold_0_5_s_to), color = cs.onSurface, fontSize = (11 * k).sp,
                 lineHeight = (16 * k).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xDD12141C)).padding(horizontal = 10.dp, vertical = 6.dp))
+                modifier = Modifier.padding(8.dp).glassSheet(RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
         }
 
         // Hold-to-take-over ring.
@@ -1310,11 +1310,11 @@ private fun PictureLayer(owner: String, k: Float, picture: (@Composable (String)
 }
 
 @Composable
-private fun RoundBtn(icon: ImageVector, desc: String, bg: Color, k: Float, onClick: () -> Unit) {
+private fun RoundBtn(icon: ImageVector, desc: String, bg: Color, tint: Color, borderColor: Color, k: Float, onClick: () -> Unit) {
     Box(
-        Modifier.size(CHIP_H * k).clip(CircleShape).background(bg).clickable(onClick = onClick),
+        Modifier.size(CHIP_H * k).shadow(4.dp, CircleShape).clip(CircleShape).background(bg).border(0.8.dp, borderColor, CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, desc, tint = Color.White, modifier = Modifier.size((13 * k).dp)) }
+    ) { Icon(icon, desc, tint = tint, modifier = Modifier.size((13 * k).dp)) }
 }
 
 /**
@@ -1323,21 +1323,18 @@ private fun RoundBtn(icon: ImageVector, desc: String, bg: Color, k: Float, onCli
  */
 @Composable
 internal fun DockTab(mode: Mode, right: Boolean, asking: Int = 0) {
+    val cs = MiuixTheme.colorScheme
     val shape = if (right) RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp) else RoundedCornerShape(topEnd = 30.dp, bottomEnd = 30.dp)
-    val glass = listOf(Color(0xF0262A38), Color(0xF014161F))
-    // 1.3 beta2: an agent is waiting for an answer: the folded tab says so by itself (the user may never open the
-    // notification shade). Amber, pulsing, with a question mark where the little phone is: unlike standby and acting.
     if (asking > 0) {
-        // 1.3 beta3: the same glass as the window, an orchid edge that breathes, and the question mark in its place.
         val pulse = if (shouldAnimateLook()) {
             val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "ask")
             t.animateFloat(0.35f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "pulse").value
         } else 1f
         Box(
             Modifier.width(Overlay.TAB_W.dp).height(Overlay.TAB_H.dp)
-                .shadow(14.dp, shape, ambientColor = Palette.asking, spotColor = Palette.asking)
-                .glassDark(shape)
-                .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFF8B7CFF).copy(alpha = pulse), Palette.asking.copy(alpha = pulse))), shape),
+                .shadow(14.dp, shape, ambientColor = cs.primary, spotColor = cs.primary)
+                .glassSheet(shape)
+                .border(1.5.dp, cs.primary.copy(alpha = pulse), shape),
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.offset(x = if (right) 2.dp else (-2).dp)) { AskMark(18f, asking, 0.55f + 0.45f * pulse) }
@@ -1346,20 +1343,17 @@ internal fun DockTab(mode: Mode, right: Boolean, asking: Int = 0) {
     }
     Box(
         Modifier.width(Overlay.TAB_W.dp).height(Overlay.TAB_H.dp)
-            .shadow(10.dp, shape)
-            .clip(shape)
-            .background(Brush.horizontalGradient(if (right) glass else glass.reversed()))
-            .border(1.dp, Color(0x2EFFFFFF), shape),
+            .glassSheet(shape),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier.offset(x = if (right) 2.dp else (-2).dp).size(width = 11.dp, height = 20.dp)
                 .glowBorder(mode, 3.5.dp, width = 1.6.dp, pad = 2.dp)
-                .clip(RoundedCornerShape(3.5.dp)).background(Color(0xFF0B0D14)),
+                .clip(RoundedCornerShape(3.5.dp)).background(cs.surfaceContainerHighest),
             contentAlignment = Alignment.BottomCenter,
         ) {
             // A navigation bar at its bottom: it reads as a phone screen, not an empty frame.
-            Box(Modifier.padding(bottom = 2.dp).width(5.dp).height(1.2.dp).clip(RoundedCornerShape(1.dp)).background(Color(0xCCFFFFFF)))
+            Box(Modifier.padding(bottom = 2.dp).width(5.dp).height(1.2.dp).clip(RoundedCornerShape(1.dp)).background(cs.onSurface.copy(alpha = 0.65f)))
         }
     }
 }

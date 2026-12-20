@@ -36,7 +36,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal val fieldInk = listOf(Palette.takeover, Palette.standby, Palette.asking)
+internal val fieldInk = listOf(Color(0xFF6C5CE7), Color(0xFF3B82F6), Color(0xFFB57BFF))
 
 internal fun fieldBounds(start: Offset, end: Offset, w: Int, h: Int, frameW: Int, frameH: Int): Rect {
     fun x(point: Offset) = (point.x * frameW / w).toInt().coerceIn(0, frameW - 1)
@@ -63,6 +63,9 @@ internal class FieldMarkState {
     var problem by mutableStateOf<String?>(null)
     var finding by mutableStateOf(false)
         private set
+    /** False by default: 1-tap smart inference auto-fills label & page title; true lets the user hand-pick all 3. */
+    var manualMode by mutableStateOf(false)
+        private set
 
     private fun invalidate() {
         selectionRevision++
@@ -73,6 +76,7 @@ internal class FieldMarkState {
     fun reset(id: Int) {
         forId = id
         finding = false
+        manualMode = false
         capture = null
         clearPicks()
         requestRead()
@@ -80,6 +84,7 @@ internal class FieldMarkState {
 
     fun find(active: Boolean) {
         finding = active
+        manualMode = false
         capture = null
         clearPicks()
     }
@@ -90,8 +95,27 @@ internal class FieldMarkState {
         match = null
     }
 
+    fun enterManualMode() {
+        invalidate()
+        manualMode = true
+        picked = picked.firstOrNull()?.let { listOf(it) } ?: emptyList()
+        match = null
+    }
+
+    fun exitManualMode() {
+        invalidate()
+        manualMode = false
+        picked = emptyList()
+        match = null
+    }
+
     fun undoPick() {
         invalidate()
+        if (!manualMode && match != null) {
+            picked = emptyList()
+            match = null
+            return
+        }
         picked = picked.dropLast(1)
         match = null
     }
@@ -125,10 +149,47 @@ internal class FieldMarkState {
 
     fun onBounds(bounds: Rect) {
         val image = capture ?: return
-        if (loading || match != null || finding) return
+        if (loading || finding || (manualMode && match != null)) return
         invalidate()
         try {
             val cell = image.page.pick(bounds)
+            if (!manualMode) {
+                if (picked.isEmpty() || match != null) {
+                    when (val smart = image.page.smartSelect(cell)) {
+                        is com.kilon.agentvscreen.cmd.FieldPage.SmartPick.Matched -> {
+                            picked = listOf(smart.match.value, smart.match.label, smart.match.page)
+                            match = smart.match
+                        }
+                        is com.kilon.agentvscreen.cmd.FieldPage.SmartPick.NeedPage -> {
+                            picked = listOf(smart.value, smart.label)
+                            match = null
+                        }
+                        is com.kilon.agentvscreen.cmd.FieldPage.SmartPick.NeedLabel -> {
+                            picked = listOf(smart.value)
+                            match = null
+                        }
+                    }
+                    return
+                }
+                when (picked.size) {
+                    1 -> {
+                        image.page.validateStep2(picked[0], cell)
+                        val auto = image.page.autoCompletePage(picked[0], cell)
+                        if (auto != null) {
+                            picked = listOf(auto.value, auto.label, auto.page)
+                            match = auto
+                        } else {
+                            picked = listOf(picked[0], cell)
+                        }
+                        return
+                    }
+                    2 -> {
+                        match = image.page.validateAndSelect(picked[0], picked[1], cell)
+                        picked = picked + cell
+                        return
+                    }
+                }
+            }
             when (picked.size) {
                 1 -> image.page.validateStep2(picked[0], cell)
                 2 -> match = image.page.validateAndSelect(picked[0], picked[1], cell)
@@ -139,6 +200,7 @@ internal class FieldMarkState {
 
     fun hint(): String = when {
         finding -> tr(S.screen_request_bring_the_target_into_view)
+        !manualMode && picked.isEmpty() -> tr(S.field_tap_smart)
         picked.isEmpty() -> tr(S.field_value)
         picked.size == 1 -> tr(S.field_label, picked[0].text)
         picked.size == 2 -> tr(S.field_page, picked[1].text)
@@ -179,7 +241,7 @@ internal fun FieldSelectionRead(state: FieldMarkState, session: String, generati
 internal fun FieldSelectionFrame(state: FieldMarkState, modifier: Modifier) {
     val capture = state.capture ?: return
     val bitmap = capture.frame
-    val enabled = !state.loading && state.match == null
+    val enabled = !state.loading && (state.match == null || !state.manualMode)
     var drag by remember(capture) { mutableStateOf<Rect?>(null) }
     Box(modifier.pointerInput(capture, enabled) {
         if (!enabled) return@pointerInput

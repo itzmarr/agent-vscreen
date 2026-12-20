@@ -710,6 +710,7 @@ field_consent	ui	发送标签、结果和读取方式，不发图片和页面标
 field_label	ui	2/3  已选结果值「{0}」。再点它左侧或上下的固定名称标签。	2/3  Selected value "{0}". Now tap its fixed label to the left, above or below.	2/3  値「{0}」を選びました。左または上下にある固定ラベルをタップします。	2/3  Seleccionaste el valor «{0}». Ahora toca su etiqueta fija a la izquierda, arriba o abajo.
 field_label_duplicate	ui	「{0}」在当前页出现了多次，请选一个唯一标签。	"{0}" appears more than once on this page. Pick a unique label.	「{0}」はこのページに複数あります。一意なラベルを選んでください。	«{0}» aparece más de una vez en esta página. Elige una etiqueta única.
 field_local	ui	圈选结果 · 只在本机	Select a result · stays on this phone	結果を選ぶ · この端末内のみ	Seleccionar un resultado · solo en este teléfono
+field_manual_adjust	ui	手动微调	Adjust anchors	手動調整	Ajustar anclas
 field_missing	ui	没有找到唯一的结果。检查页面标识和结果旁边或上下的标签。	No unique result. Check the page marker and the label beside, above or below the result.	結果を特定できません。ページの目印と結果の横か上下のラベルを確認してください。	No hay un resultado único. Comprueba el marcador de página y la etiqueta al lado, encima o debajo del resultado.
 field_new_value	ui	结果变了，请核对新值。	The value changed. Check the new value.	値が変わりました。新しい値を確認してください。	El valor cambió. Comprueba el nuevo valor.
 field_notify	ui	打开副屏，圈选并核对一项结果。	Open the background screen to select and check a result.	バックグラウンド画面を開き、結果を選んで確認してください。	Abre la pantalla en segundo plano para seleccionar y comprobar un resultado.
@@ -728,6 +729,7 @@ field_read	ui	重新读取	Read again	読み直す	Volver a leer
 field_reset	ui	重选	Start over	選び直す	Empezar de nuevo
 field_screen_asleep	ui	副屏当前处于休眠或停放状态，请先唤醒或回到页面后再读取。	The background screen is asleep or parked. Wake it or return to the page before reading.	バックグラウンド画面がスリープまたは待機中です。画面を起こしてから読み取ってください。	La pantalla en segundo plano está en reposo o aparcada. Actívala o vuelve a la página antes de leer.
 field_secure_screen	ui	当前应用页面开启了防截屏保护，系统不允许读取这一画面。	This page blocks screen capture, so the system does not allow reading it.	このページは画面キャプチャを禁止しているため、読み取れません。	Esta página bloquea la captura de pantalla, por lo que el sistema no permite leerla.
+field_tap_smart	ui	直接点一下或框住你想读取的项，系统会自动匹配标签和标题。	Tap or box the item you want to read; its label and page title are matched automatically.	読み取りたい項目をタップまたは囲むと、ラベルと見出しを自動で関連付けます。	Toca o encuadra el elemento que quieras leer; su etiqueta y título se emparejarán automáticamente.
 field_unavailable	ui	这一画面没法安全读取。回到副屏上能读取的页面。	This picture cannot be read safely. Go back to a readable page on the background screen.	この画面は安全に読み取れません。バックグラウンド画面で読み取れるページに戻ってください。	Esta imagen no se puede leer con seguridad. Vuelve a una página legible en la pantalla en segundo plano.
 field_undo_pick	ui	退一步	Back one step	一つ戻す	Paso atrás
 field_usage	agent	look --field <编号> 单独用，不能和截图、回放参数一起用。	Use look --field <id> alone, without picture or replay options.
@@ -948,9 +950,10 @@ main_activity_copied	ui	已复制：{0}	Copied: {0}	コピーしました：{0}	
 main_activity_copied_2	ui	已复制：{0}（{1}）	Copied: {0} ({1})	コピーしました：{0}（{1}）	Copiado: {0} ({1})
 main_activity_shizuku_is_authorized	ui	Shizuku 已授权	Shizuku is authorized	Shizuku は許可済み	Shizuku autorizado
 main_activity_shizuku_showed_no_dialog_turn	ui	Shizuku 没有弹出授权框：在 Shizuku 的“授权应用”里打开 Agent-VScreen，再回来	Shizuku showed no dialog: turn Agent-VScreen on under "Authorized apps" in Shizuku, then come back	Shizuku がダイアログを表示しませんでした。Shizuku の「承認済みアプリ」で Agent-VScreen をオンにしてから戻ってください	Shizuku no mostró el cuadro de autorización: activa Agent-VScreen en "Aplicaciones autorizadas" de Shizuku y vuelve aquí
-manual_screen_an_agent_is_using_the	agent	agent 正在用副屏，等它这一轮结束，或先按“接管”	An agent is using the screen; wait for its turn to end, or tap Take over first
-manual_screen_opened_on_the_background_screen	agent	已在副屏打开 {0}	Opened {0} on the background screen
-manual_screen_the_service_is_off_turn	agent	服务关着：先在首页打开服务	The service is off: turn it on on the home page first
+manual_screen_an_agent_is_using_the	ui	agent 正在用副屏，等它这一轮结束，或先按“接管”	An agent is using the screen; wait for its turn to end, or tap Take over first	エージェントがバックグラウンド画面を使用中です。終了を待つか先に操作を引き継いでください	Un agente está usando la pantalla; espera a que termine o toma el control primero
+manual_screen_could_not_wake_service	ui	未能唤醒按需服务，请稍后再试或在右上角开关中开启服务	Could not wake the on-demand service. Try again or turn the service on from the top-right power menu.	オンデマンドサービスを起動できませんでした。再試行するか右上の電源ボタンから有効にしてください。	No se pudo activar el servicio bajo demanda. Inténtalo de nuevo o actívalo en el botón superior derecho.
+manual_screen_opened_on_the_background_screen	ui	已在副屏打开 {0}	Opened {0} on the background screen	バックグラウンド画面で {0} を開きました	Se abrió {0} en la pantalla en segundo plano
+manual_screen_the_service_is_off_turn	ui	服务已关闭，请先在首页右上角电源开关开启服务或切到按需模式	The service is off. Turn it on or switch to on-demand mode from the power button on the Home page.	サービスはオフです。ホーム右上の電源ボタンからオンまたはオンデマンドに切り替えてください。	El servicio está desactivado. Actívalo o cambia a modo bajo demanda desde el botón superior de Inicio.
 mcp_operates_apps_on_the_phone	agent	在看不见的副屏里操作手机上的应用（不占用户主屏）。参数 command 是一条 vscreen 命令行，例如 `launch 设置`、`act "tap 搜索; type 耳机; key enter until text:综合"`、`act`（看一眼）、`help act`、`help codes`。也可以用按命令分开的工具（vscreen_act、vscreen_launch …），参数是字段，不用拼命令行。⏎⏎	Operates apps on the phone on an invisible second screen (the user's screen is not used). The command parameter is one vscreen command line, e.g. `launch Settings`, `act "tap Search; type headphones; key enter until text:Results"`, `act` (look), `help act`, `help codes`. The per-command tools (vscreen_act, vscreen_launch …) take fields instead of a command line.⏎⏎
 mcp_optional_session_name_the_screen	agent	可选：会话名（副屏同一时间属于一个会话）	Optional: session name (the screen belongs to one session at a time)
 mcp_picture_attached	agent	[图{0}，见附图]	[picture {0}, attached]
@@ -1066,6 +1069,7 @@ overview_next_have_the_agent_save	ui	下一步：让 agent 保存能力说明	Ne
 overview_no_agent_has_used_it	ui	尚无 agent 使用记录	No agent has used it yet	まだエージェントの使用はありません	Ningún agente lo ha usado todavía
 overview_not_running_normally_starts_when	ui	平时不运行；本机 agent 发出命令或预约时间到时自动启动，空闲后自动停止。远程和公网仅在运行时在线	Not running normally. Starts when a local agent sends a command or a schedule is due, and stops when idle. Remote and public access are online only while it runs.	通常は実行しません。この端末のエージェントがコマンドを送るか予約時刻になると起動し、アイドル時に自動停止します。リモートと公開アクセスは実行中のみオンラインです。	Normalmente no está en ejecución. Se inicia cuando un agente local envía un comando o llega la hora de una tarea programada, y se detiene al quedar inactivo. El acceso remoto y público solo está en línea mientras se ejecuta.
 overview_off	ui	关闭	Off	オフ	Desactivado
+overview_on_demand_ready_to_open	ui	按需待命：手动打开应用或 agent 调用时自动唤醒	On demand: wakes automatically when you open an app or an agent connects	オンデマンド待機中：アプリを開くかエージェント接続時に自動起動します	Bajo demanda: se activa automáticamente al abrir una app o al conectarse un agente
 overview_once_connected_the_agent_operates	ui	连接后，agent 会在后台副屏中操作应用，不占用你正在使用的主屏。	Once connected, the agent operates apps on the background screen, not on the screen you are using.	接続すると、エージェントは使用中の画面ではなく、バックグラウンド画面でアプリを操作します。	Una vez conectado, el agente opera las aplicaciones en la pantalla en segundo plano, sin ocupar la pantalla principal que estás usando.
 overview_once_the_agent_follows_the	ui	agent 按接入消息完成配置后会自动连接	Once the agent follows the setup message, it connects automatically	エージェントが接続メッセージに従って設定すると、自動で接続されます	Cuando el agente siga el mensaje de configuración, se conectará automáticamente
 overview_open	ui	打开	Open	開く	Abrir
@@ -1086,7 +1090,7 @@ overview_setup_steps_left	ui	还差 {0} 项配置	{0} setup steps left	設定が
 overview_shizuku_or_root_and_accessibility	ui	Shizuku（或 Root）和无障碍：让它能在后台开一块副屏	Shizuku (or root) and accessibility: so it can open a background screen	Shizuku（または root）とユーザー補助：バックグラウンド画面を開くために必要	Shizuku (o Root) y Accesibilidad: para poder abrir una pantalla en segundo plano
 overview_something_needs_you	ui	有一项需要处理	Something needs you	対応が必要です	Hay un elemento que requiere tu atención
 overview_standby	ui	待机	Standby	待機中	En espera
-overview_standby_created_when_an_agent	ui	待机，agent 使用时自动创建	Standby; created when an agent uses it	待機中。エージェントが使うときに自動で作成されます	En espera; se crea cuando un agente la usa
+overview_standby_created_when_an_agent	ui	待机，agent 使用时自动创建，也可手动打开应用	Standby; created when an agent uses it, or open an app yourself	待機中。エージェント使用時に自動作成、手動でも開けます	En espera; se crea cuando un agente la usa o puedes abrir una app tú mismo
 overview_started_by_an_agent_tap	ui	已由 agent 启动，点按立即停止	Started by an agent. Tap to stop now.	エージェントが起動しました。タップするとすぐに停止します。	Iniciado por un agente. Toca para detenerlo ahora.
 overview_step	ui	第 {0} 步 · 已用 {1}	Step {0} · {1}	ステップ{0} · {1}	Paso {0} · {1} transcurridos
 overview_strong_confirmation	ui	需要强确认：{0}	Strong confirmation: {0}	強い確認：{0}	Confirmación reforzada: {0}

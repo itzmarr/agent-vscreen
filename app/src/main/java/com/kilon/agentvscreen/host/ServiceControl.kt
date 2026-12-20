@@ -227,7 +227,7 @@ object ServiceControl {
             turn = turn,
             windowOpen = Wake.windowOpen(ctx, wall),
             liveAsk = UserAsk.open.value.any { it.live },
-            userPage = UserHold.active,
+            userPage = UserHold.active || com.kilon.agentvscreen.cmd.Teach.lesson.value is com.kilon.agentvscreen.cmd.Lesson.Review,
             watches = runCatching { com.kilon.agentvscreen.core.VScreenRules.running().isNotEmpty() }.getOrDefault(false),
             tasks = runCatching { com.kilon.agentvscreen.cmd.Tasks.running() > 0 }.getOrDefault(false),
         ))

@@ -22,7 +22,7 @@ class FieldSelectionTest {
     private fun sending(): FieldMarkState = FieldMarkState().apply {
         reset(42)
         accept(checkNotNull(pending), frame, null) { fail("initial load cannot send") }
-        cells.forEach { onBounds(it.box) }
+        onBounds(cells.first().box)
         assertNotNull(match)
         requestRead(sendAfter = true)
     }
@@ -81,6 +81,44 @@ class FieldSelectionTest {
         )
     }
 
+    @Test fun smartOneTapPickerMatchesValueOrLabelAndAllowsInstantRetargeting() {
+        val title = El(0, "设置", Rect(80, 100, 260, 160), true)
+        val wlan = El(0, "WLAN", Rect(80, 300, 240, 350), true)
+        val wlanVal = El(0, "已关闭", Rect(600, 300, 740, 350), true)
+        val bt = El(0, "蓝牙", Rect(80, 460, 200, 510), true)
+        val btVal = El(0, "已开启", Rect(600, 460, 740, 510), true)
+        val mobile = El(0, "移动网络", Rect(80, 620, 260, 670), true)
+        val cap = FieldCapture(
+            Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888),
+            FieldPage("settings/.Main", listOf(title, wlan, wlanVal, bt, btVal, mobile), 1, 1),
+            1,
+        )
+        val s = FieldMarkState().apply {
+            reset(1)
+            accept(checkNotNull(pending), cap, null) { fail("initial load cannot send") }
+        }
+
+        // 1 tap on value ("已关闭") -> instant match with WLAN & 设置.
+        s.onBounds(wlanVal.box)
+        assertNotNull(s.match)
+        assertEquals("已关闭", s.match!!.value.text)
+        assertEquals("WLAN", s.match!!.label.text)
+        assertEquals("设置", s.match!!.page.text)
+
+        // 1 tap on another row's LABEL ("蓝牙") -> immediately switches without needing Reset!
+        s.onBounds(bt.box)
+        assertNotNull(s.match)
+        assertEquals("已开启", s.match!!.value.text)
+        assertEquals("蓝牙", s.match!!.label.text)
+        assertEquals("设置", s.match!!.page.text)
+
+        // 1 tap on standalone row ("移动网络") -> does not guess an unrelated neighbor; asks for label.
+        s.onBounds(mobile.box)
+        assertNull(s.match)
+        assertEquals(1, s.picked.size)
+        assertEquals("移动网络", s.picked.single().text)
+    }
+
     @Test fun stagedPickerValidationRejectsBadStep2AndStep3WithoutMisleadingStaleErrors() {
         val title = El(0, "设置", Rect(80, 100, 260, 160), true)
         val wlan = El(0, "WLAN", Rect(80, 300, 240, 350), true)
@@ -93,13 +131,14 @@ class FieldSelectionTest {
             FieldPage("settings/.Main", listOf(title, wlan, wlanVal, bt, btVal, mobile), 1, 1),
             1,
         )
-        fun freshState() = FieldMarkState().apply {
+        fun freshManualState() = FieldMarkState().apply {
             reset(1)
             accept(checkNotNull(pending), cap, null) { fail("initial load cannot send") }
+            enterManualMode()
         }
 
         // 1) Reversed horizontal pick (WLAN first, 已关闭 second) rejected IMMEDIATELY at step 2.
-        val s1 = freshState()
+        val s1 = freshManualState()
         s1.onBounds(wlan.box)
         assertEquals(1, s1.picked.size)
         s1.onBounds(wlanVal.box)
@@ -107,14 +146,14 @@ class FieldSelectionTest {
         assertNotNull(s1.problem)
 
         // 2) Diagonal unrelated pair (已关闭 + 蓝牙) rejected IMMEDIATELY at step 2.
-        val s2 = freshState()
+        val s2 = freshManualState()
         s2.onBounds(wlanVal.box)
         s2.onBounds(bt.box)
         assertEquals("diagonal pair must stay at step 1", 1, s2.picked.size)
         assertNotNull(s2.problem)
 
         // 3) Step 3 tapped BELOW label (移动网络) gives explicit positioning error (not STALE) and preserves steps 1-2.
-        val s3 = freshState()
+        val s3 = freshManualState()
         s3.onBounds(wlanVal.box)
         s3.onBounds(wlan.box)
         assertEquals(2, s3.picked.size)

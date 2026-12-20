@@ -289,7 +289,8 @@ object BackgroundOperation {
                 mainHandler.post { scheduleIdleRelease() }
                 return@Thread
             }
-            if (idleReleaseOnDemand && com.kilon.agentvscreen.host.AppFront.visible && display != null) {
+            if ((idleReleaseOnDemand && com.kilon.agentvscreen.host.AppFront.visible ||
+                    com.kilon.agentvscreen.cmd.Teach.lesson.value is com.kilon.agentvscreen.cmd.Lesson.Review) && display != null) {
                 idleReleaseAt = 0L
                 mainHandler.post { scheduleIdleRelease() }
                 return@Thread

@@ -21,11 +21,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +60,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -102,7 +101,7 @@ class AskActivity : PageActivity() {
         horizontalAlignment = Alignment.CenterHorizontally) {
         AskMark(48f, alpha = 0.5f)
         Text(tr(S.ask_activity_this_question_was_already_answered), fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        Button(onClick = { back() }) { Text(tr(S.ask_activity_close)) }
+        PrimaryButton(onClick = { back() }) { Text(tr(S.ask_activity_close)) }
     }
 
     private fun send(a: UserAsk.Ask, reply: JSONObject?) {
@@ -173,8 +172,8 @@ class AskActivity : PageActivity() {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(if (a.kind == UserAsk.Kind.POINT) tr(S.ask_activity_tap_the_target_on_the)
                                 else tr(S.ask_activity_drag_a_box_on_the), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                            if (point != null || boxA != null) TextButton(onClick = { point = null; boxA = null; boxB = null }) {
-                                Icon(Icons.Filled.Refresh, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(tr(S.ask_activity_reselect))
+                            if (point != null || boxA != null) LinkButton(onClick = { point = null; boxA = null; boxB = null }, compact = true) {
+                                Icon(Icons.Filled.Refresh, null, Modifier.size(16.dp), tint = MiuixTheme.colorScheme.primary); Spacer(Modifier.width(4.dp)); Text(tr(S.ask_activity_reselect))
                             }
                         }
                         if (bmp == null) Text(tr(S.ask_activity_screen_unavailable), color = MaterialTheme.colorScheme.error)
@@ -214,13 +213,13 @@ class AskActivity : PageActivity() {
             // One bar for every kind: decline on the left, send on the right.
             Row(Modifier.fillMaxWidth().glassSheet(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { send(a, null) }) { Text(when (a.kind) {
+                LinkButton(onClick = { send(a, null) }, compact = true) { Text(when (a.kind) {
                     UserAsk.Kind.CHOOSE -> tr(S.ask_activity_none_decline)
                     UserAsk.Kind.CONFIRM -> tr(S.ask_activity_deny)
                     else -> tr(S.ask_activity_decline)
                 }) }
                 Spacer(Modifier.weight(1f))
-                Button(enabled = ready, onClick = { if (a.kind == UserAsk.Kind.CONFIRM) { UserAsk.answer(this@AskActivity, a.id, true, null); back() } else send(a, reply()) }, modifier = Modifier.height(48.dp)) {
+                PrimaryButton(enabled = ready, onClick = { if (a.kind == UserAsk.Kind.CONFIRM) { UserAsk.answer(this@AskActivity, a.id, true, null); back() } else send(a, reply()) }) {
                     Text(when (a.kind) {
                         UserAsk.Kind.POINT, UserAsk.Kind.AREA -> tr(S.ask_activity_select_here)
                         UserAsk.Kind.CONFIRM -> tr(S.ask_activity_allow)

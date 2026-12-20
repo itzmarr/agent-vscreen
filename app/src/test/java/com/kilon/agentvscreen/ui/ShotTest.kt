@@ -101,7 +101,7 @@ class ShotTest {
 class OverlayShotTest {
     @Test fun states() {
         val out = System.getenv("AVS_SHOTS") ?: return
-        animateLook = false
+        animateLook = false; Glass.blurOk = false
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         com.kilon.agentvscreen.host.AppLogger.init(app)
         com.kilon.agentvscreen.api.ApiConfig.init(app)
@@ -118,6 +118,7 @@ class OverlayShotTest {
         val density = a.resources.displayMetrics.density
         Overlay.widthPx.floatValue = 150 * density
         a.setContent {
+            AvsTheme {
             androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.background(androidx.compose.ui.graphics.Color(0xFFE9EBF2)).padding(12.dp)) {
                 states.forEach { (_, st) ->
                     OverlayContent(st) {
@@ -134,6 +135,7 @@ class OverlayShotTest {
                     DockTab(Mode.STANDBY, true, 1)
                     DockTab(Mode.STANDBY, true, 2)
                 }
+            }
             }
         }
         repeat(20) { ShadowLooper.idleMainLooper(); Thread.sleep(30) }
@@ -162,8 +164,21 @@ class RequestCardShotTest {
         val a = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
         a.setContent {
             AvsTheme {
+                val matchedField = FieldMarkState().apply {
+                    val title = com.kilon.agentvscreen.cmd.El(0, "设置", android.graphics.Rect(40, 40, 200, 90), true, toolbarTitle = true)
+                    val lbl = com.kilon.agentvscreen.cmd.El(0, "WLAN", android.graphics.Rect(40, 180, 180, 220), true)
+                    val v = com.kilon.agentvscreen.cmd.El(0, "已关闭", android.graphics.Rect(420, 180, 540, 220), true)
+                    val cap = com.kilon.agentvscreen.cmd.FieldCapture(
+                        Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888),
+                        com.kilon.agentvscreen.cmd.FieldPage("settings/.Main", listOf(title, lbl, v), 1, 1),
+                        1L,
+                    )
+                    reset(1)
+                    accept(checkNotNull(pending), cap, null) {}
+                    onBounds(v.box)
+                }
                 androidx.compose.foundation.layout.Column(
-                    androidx.compose.ui.Modifier.background(androidx.compose.ui.graphics.Color(0xFF07080D)).padding(12.dp),
+                    androidx.compose.ui.Modifier.backdrop().padding(12.dp),
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
                 ) {
                     val w = androidx.compose.ui.Modifier.width(280.dp)
@@ -175,6 +190,7 @@ class RequestCardShotTest {
                     androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
                         RequestCard(point, "s", recording = false, prep = false, steps = 0, paused = false, takenOver = false, mark = MarkState(), send = { null }, modifier = w)
                         RequestCard(field, "s", recording = false, prep = false, steps = 0, paused = false, takenOver = false, mark = MarkState(), send = { null }, modifier = w, fieldMark = FieldMarkState())
+                        RequestCard(field, "s", recording = false, prep = false, steps = 0, paused = false, takenOver = false, mark = MarkState(), send = { null }, modifier = w, fieldMark = matchedField)
                     }
                 }
             }

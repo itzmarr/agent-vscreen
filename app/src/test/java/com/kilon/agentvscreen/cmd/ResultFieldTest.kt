@@ -671,4 +671,52 @@ class ResultFieldTest {
         assertFalse("truncated +100 must be disputed when '-' glyph falls outside tree bounds",
             els.any { it.text == "100" && !it.fieldExcluded })
     }
+
+    @Test fun smartSelectWorksAcrossHorizontalRowsVerticalCardsAndFallbackCases() {
+        val hdr = El(0, "设置", Rect(80, 100, 280, 180), true, toolbarTitle = true)
+        val kilon = El(0, "kilon", Rect(240, 340, 420, 390), true)
+        val acct = El(0, "荣耀账号", Rect(240, 405, 620, 445), true)
+        val wlan = El(0, "WLAN", Rect(240, 560, 400, 610), true)
+        val wlanVal = El(0, "已关闭", Rect(860, 560, 1000, 610), true)
+        val mobile = El(0, "移动网络", Rect(240, 740, 420, 790), true)
+        val fp = FieldPage(activity, listOf(hdr, kilon, acct, wlan, wlanVal, mobile), 1, 100)
+
+        // Tapping value OR label on a horizontal row both auto-match WLAN -> 已关闭 (设置).
+        val byVal = fp.smartSelect(wlanVal) as FieldPage.SmartPick.Matched
+        assertEquals("已关闭", byVal.match.value.text)
+        assertEquals("WLAN", byVal.match.label.text)
+        assertEquals("设置", byVal.match.page.text)
+        val byLbl = fp.smartSelect(wlan) as FieldPage.SmartPick.Matched
+        assertEquals("已关闭", byLbl.match.value.text)
+        assertEquals("WLAN", byLbl.match.label.text)
+
+        // Tightly stacked vertical card (kilon + 荣耀账号) matches from either tap.
+        val bySub = fp.smartSelect(acct) as FieldPage.SmartPick.Matched
+        assertEquals("荣耀账号", bySub.match.value.text)
+        assertEquals("kilon", bySub.match.label.text)
+        val byCard = fp.smartSelect(kilon) as FieldPage.SmartPick.Matched
+        assertEquals("荣耀账号", byCard.match.value.text)
+        assertEquals("kilon", byCard.match.label.text)
+
+        // Standalone row falls back cleanly to NeedLabel without grabbing another row.
+        assertTrue(fp.smartSelect(mobile) is FieldPage.SmartPick.NeedLabel)
+
+        // Vertical numeric KPI card under page header matches from either value or label.
+        val batHdr = El(0, "电池", Rect(60, 60, 180, 110), true, heading = true)
+        val batLbl = El(0, "当前电量", Rect(60, 220, 240, 260), true)
+        val batNum = El(0, "72%", Rect(60, 280, 220, 350), true)
+        val batPage = FieldPage(activity, listOf(batHdr, batLbl, batNum), 2, 200)
+        val byNum = batPage.smartSelect(batNum) as FieldPage.SmartPick.Matched
+        assertEquals("72%", byNum.match.value.text)
+        assertEquals("当前电量", byNum.match.label.text)
+        assertEquals("电池", byNum.match.page.text)
+        val byCap = batPage.smartSelect(batLbl) as FieldPage.SmartPick.Matched
+        assertEquals("72%", byCap.match.value.text)
+
+        // Valid pair with no header above falls back cleanly to NeedPage.
+        val noHeader = FieldPage(activity, listOf(wlan, wlanVal), 3, 300)
+        val needPage = noHeader.smartSelect(wlanVal) as FieldPage.SmartPick.NeedPage
+        assertEquals("已关闭", needPage.value.text)
+        assertEquals("WLAN", needPage.label.text)
+    }
 }

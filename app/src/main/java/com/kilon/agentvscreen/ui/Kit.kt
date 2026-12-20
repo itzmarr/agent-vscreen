@@ -55,24 +55,13 @@ object Glass {
     /** Backdrop blur needs RuntimeShader (API 33) and hardware drawing; screenshot tests draw in software and turn it off. */
     @Volatile var blurOk: Boolean = android.os.Build.VERSION.SDK_INT >= 33
 
-    /** Over the live background screen (floating window, full screen): dark, translucent, a light edge on top. */
-    // 1.3.0-beta17: nearly opaque. Cards now float over anything (the home screen, a list): at 76–87% the words
-    // behind showed through and mixed with the card's own.
-    val darkFill = Brush.verticalGradient(listOf(Color(0xF2251F42), Color(0xF7120F22)))
-    val darkEdge = Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0x1AFFFFFF)))
-    /** A button on dark glass that is not the main one. */
-    val darkChip = Color(0x29FFFFFF)
-    /**
-     * The main action ON DARK GLASS over the live screen (floating window, full screen, answer sheet): brand violet into
-     * the asking orchid. 1.4.0-beta15 (rainbow: the schedule page's purple was too bright, pages did not share one
-     * design language): the app's own pages never use it; there the main action is [PrimaryButton] (the miuix theme
-     * colour), second actions [SoftButton] / secondaryContainer, text actions [LinkButton].
-     */
-    val accent = Brush.horizontalGradient(listOf(Color(0xFF7B6CFF), Color(0xFFB57BFF)))
+    /** Brand violet gradient accent used for small circular marks & letter badges. */
+    val accent = Brush.horizontalGradient(listOf(Color(0xFF6C5CE7), Color(0xFF9B7BFF)))
 }
 
-/** Dark glass for things that float over the background screen. */
-fun Modifier.glassDark(shape: Shape): Modifier = this.clip(shape).background(Glass.darkFill).border(1.dp, Glass.darkEdge, shape)
+/** Unified light/dark theme-aware frosted sheet glass matching the main app's white-purple Miuix language. */
+@Composable
+fun Modifier.glassDark(shape: Shape): Modifier = this.glassSheet(shape)
 
 /** Light glass (dark glass in dark mode) for the app's own cards: the miuix card colour, translucent over the backdrop. */
 @Composable
@@ -179,20 +168,25 @@ fun Note(t: String, color: Color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorS
     Text(t, fontSize = 12.sp, lineHeight = 17.sp, color = color, modifier = modifier.fillMaxWidth())
 
 /**
- * A pill button for dark glass: the main one in the accent gradient, the rest as quiet glass chips.
- * 1.4.0-beta11 (rainbow: 完成 and 让 agent 看一下 were cut in half on the narrow floating window): the label never
- * draws past the pill. It used to be unwrapped and allowed to overflow, so a row of pills wider than its card pushed
- * the last one out of view. Now the label shrinks to fit (down to 9 sp) and only then ends in "…".
+ * Unified pill button for floating sheets, request cards and overlay strips, matching the main app's white-purple
+ * Miuix palette: solid primary violet for the main action, quiet lavender secondaryContainer for secondary actions.
  */
 @Composable
 fun GlassPill(label: String, primary: Boolean, k: Float = 1f, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = MiuixTheme.colorScheme
+    val bg = if (primary) c.primary else c.secondaryContainer
+    val fg = if (primary) c.onPrimary else c.primary
+    val borderColor = if (primary) Color.Transparent else c.dividerLine
     Box(
-        modifier.clip(RoundedCornerShape(50)).then(if (primary) Modifier.background(Glass.accent) else Modifier.background(Glass.darkChip).border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(50)))
-            .clickable(onClick = onClick).padding(horizontal = (12 * k).dp, vertical = (7 * k).dp),
+        modifier.clip(RoundedCornerShape(50))
+            .background(bg)
+            .then(if (!primary) Modifier.border(1.dp, borderColor, RoundedCornerShape(50)) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(horizontal = (12 * k).dp, vertical = (7 * k).dp),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.text.BasicText(label,
-            style = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = (12.5f * k).sp, fontWeight = FontWeight.SemiBold),
+            style = androidx.compose.ui.text.TextStyle(color = fg, fontSize = (12.5f * k).sp, fontWeight = FontWeight.SemiBold),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = (9 * k).sp, maxFontSize = (12.5f * k).sp))
     }

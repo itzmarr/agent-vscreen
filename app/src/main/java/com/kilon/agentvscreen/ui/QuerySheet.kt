@@ -83,6 +83,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Both entry points must check the live display, not the last app recorded by the UI. */
 internal suspend fun openQueryScreen(ctx: Context, targetPkg: String, queryId: String? = null): Result<Unit> {
@@ -339,10 +340,11 @@ internal fun FullscreenQuerySheet(
     val cur = item?.current
     val itemFacts = item?.let { facts[it.id] }
     val shape = RoundedCornerShape(24.dp)
+    val cs = MiuixTheme.colorScheme
 
     Column(
-        Modifier.fillMaxWidth().heightIn(max = 430.dp).eatTouches().glassDark(shape)
-            .border(1.dp, Glass.darkEdge, shape).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().heightIn(max = 430.dp).eatTouches().glassSheet(shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Header row: title / tab switch + close. Never reveal query details or Run/Share while not in PROTECTED_REVIEW.
@@ -350,10 +352,10 @@ internal fun FullscreenQuerySheet(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val stop = launch?.cancel ?: privateCancel
             if (stop != null) {
-                Text(tr(S.local_query_running), color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(tr(S.local_query_running), color = cs.onSurface, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 GlassPill(tr(S.automation_cancel), primary = false) { stop.set(true) }
             } else if (!revealProtected) {
-                Text(tr(if (editing) S.local_query_running else S.live_frame_loading), color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(tr(if (editing) S.local_query_running else S.live_frame_loading), color = cs.onSurface, fontSize = 13.sp, modifier = Modifier.weight(1f))
             } else {
                 GlassPill(tr(S.local_query_title), primary = !tabPrivate) { if (!privateBusy) tabPrivate = false }
                 if (pendingPrivate.isNotEmpty() || startPrivate || tabPrivate) {
@@ -362,10 +364,10 @@ internal fun FullscreenQuerySheet(
                 }
                 Spacer(Modifier.weight(1f))
             }
-            Box(Modifier.size(36.dp).clip(CircleShape).background(Glass.darkChip).clickable(enabled = !editing) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(cs.secondaryContainer).border(1.dp, cs.dividerLine, CircleShape).clickable(enabled = !editing) {
                 if (stop != null) stop.set(true) else onClose()
             }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Close, tr(if (stop != null) S.automation_cancel else S.ask_activity_close), tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.Close, tr(if (stop != null) S.automation_cancel else S.ask_activity_close), tint = cs.onSurface, modifier = Modifier.size(16.dp))
             }
         }
         if (!revealProtected) return@Column
@@ -374,24 +376,24 @@ internal fun FullscreenQuerySheet(
             if (tabPrivate) {
                 if (privateErr) Text(tr(S.private_phone_unavailable), color = Palette.stopped, fontSize = 12.5.sp)
                 if (pendingPrivate.isEmpty() && privateCancel == null) {
-                    Text(tr(S.private_phone_no_pending), color = Color(0x99FFFFFF), fontSize = 13.sp)
+                    Text(tr(S.private_phone_no_pending), color = cs.onSurfaceVariantSummary, fontSize = 13.sp)
                 }
                 pendingPrivate.forEach { waiting ->
                     val record = waiting.record
                     val field = waiting.item.current.outputs[waiting.output]
                     val who = peers.firstOrNull { it.id == record.peer }?.name ?: tr(S.settings_unknown)
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Glass.darkChip)
-                        .border(1.dp, Palette.asking.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHigh)
+                        .border(1.dp, cs.primary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                         .padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(tr(S.private_phone_requested, who, waiting.item.name, field.label), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(queryWhenText(ctx, record.createdAt) + " · " + privateRunLabel(record.state), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
+                        Text(tr(S.private_phone_requested, who, waiting.item.name, field.label), color = cs.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(queryWhenText(ctx, record.createdAt) + " · " + privateRunLabel(record.state), color = cs.onSurfaceVariantSummary, fontSize = 11.5.sp)
                         if (record.state == PrivateRunState.QUEUED && !privateBusy) {
                             if (privateReviewId == record.id) {
-                                Text(VScreenOwnership.label(ctx, waiting.item.pkg) + " · " + tr(S.local_query_version, waiting.item.active), color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text(VScreenOwnership.label(ctx, waiting.item.pkg) + " · " + tr(S.local_query_version, waiting.item.active), color = cs.onSurface, fontSize = 12.sp)
                                 waiting.item.current.taps.forEachIndexed { i, step ->
-                                    Text(tr(S.local_query_step, i + 1, step.target) + " · " + step.marker, color = Color(0xB3FFFFFF), fontSize = 12.sp)
+                                    Text(tr(S.local_query_step, i + 1, step.target) + " · " + step.marker, color = cs.onSurfaceVariantSummary, fontSize = 12.sp)
                                 }
-                                Text(tr(S.private_phone_execute_hint), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
+                                Text(tr(S.private_phone_execute_hint), color = cs.onSurfaceVariantSummary, fontSize = 11.5.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     GlassPill(tr(S.private_phone_execute), primary = true, modifier = Modifier.weight(1f)) {
                                         privateReviewId = null; executePrivate(record.id)
@@ -409,7 +411,7 @@ internal fun FullscreenQuerySheet(
                         }
                         val value = waiting.preview
                         if (value != null && !privateBusy) {
-                            Text(tr(S.private_phone_verify, plainNumber(value.number), value.unit), color = Palette.takeover, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(tr(S.private_phone_verify, plainNumber(value.number), value.unit), color = cs.primary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 GlassPill(tr(S.private_phone_share), primary = true, modifier = Modifier.weight(1f)) {
                                     mutatePrivate { b ->
@@ -427,36 +429,36 @@ internal fun FullscreenQuerySheet(
                 problem?.let { Text(it, color = Palette.stopped, fontSize = 12.5.sp) }
                 if (loadedItems == null) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Palette.asking, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(color = cs.primary, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                     }
                 } else if (item == null || cur == null) {
-                    if (loadedItems.isEmpty()) Text(tr(S.local_query_empty), color = Color(0x99FFFFFF), fontSize = 13.sp)
+                    if (loadedItems.isEmpty()) Text(tr(S.local_query_empty), color = cs.onSurfaceVariantSummary, fontSize = 13.sp)
                     loadedItems.forEach { q ->
                         val appName = remember(q.pkg) { VScreenOwnership.label(ctx, q.pkg) }
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Glass.darkChip)
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.dividerLine, RoundedCornerShape(14.dp))
                                 .clickable { problem = null; repair = null; selected = q.id; option = 0 }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(q.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(appName + " · " + tr(S.local_query_version, q.active), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
+                                Text(q.name, color = cs.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(appName + " · " + tr(S.local_query_version, q.active), color = cs.onSurfaceVariantSummary, fontSize = 11.5.sp)
                             }
                         }
                     }
                 } else {
                     val appName = remember(item.pkg) { VScreenOwnership.label(ctx, item.pkg) }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(item.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(appName + " · " + tr(S.local_query_version, cur.number), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
+                        Text(item.name, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(appName + " · " + tr(S.local_query_version, cur.number), color = cs.onSurfaceVariantSummary, fontSize = 11.5.sp)
                         if (loadedItems.size > 1 && launch == null && !editing) {
-                            Text(tr(S.local_query_all), color = Palette.standby, fontSize = 12.sp,
+                            Text(tr(S.local_query_all), color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                                 modifier = Modifier.clip(RoundedCornerShape(50)).clickable { selected = null; repair = null; problem = null }.padding(horizontal = 6.dp, vertical = 3.dp))
                         }
                     }
                     if (itemFacts?.signerChanged == true) Text(tr(S.local_query_signer_changed), color = Palette.stopped, fontSize = 12.sp)
-                    else if (itemFacts?.appUpdated == true) Text(tr(S.local_query_app_updated), color = Palette.asking, fontSize = 12.sp)
+                    else if (itemFacts?.appUpdated == true) Text(tr(S.local_query_app_updated), color = cs.primary, fontSize = 12.sp)
                     if (cur.outputs.size > 1 && launch == null && !editing) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             cur.outputs.forEachIndexed { idx, out ->
@@ -466,18 +468,19 @@ internal fun FullscreenQuerySheet(
                     }
                     cur.taps.forEachIndexed { index, step ->
                         Text("[${index + 1}] " + tr(S.local_query_step_tap, step.target) + " · " + step.marker,
-                            color = Color(0xCCFFFFFF), fontSize = 12.5.sp)
+                            color = cs.onSurfaceVariantSummary, fontSize = 12.5.sp)
                     }
                     val key = QueryResultKey(item.id, item.serial, option, generation)
                     val outcome = outcomes[key]
                     readings[key]?.let { value ->
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Glass.darkChip).padding(10.dp),
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.primaryContainer.copy(alpha = 0.55f))
+                            .border(1.dp, cs.primary.copy(alpha = 0.3f), RoundedCornerShape(14.dp)).padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(value.label + "  " + value.value, color = Palette.takeover, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text(value.label + "  " + value.value, color = cs.primary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Text(tr(if (outcome is QueryRun.Read) S.local_query_checked else S.local_query_last_checked,
                                 queryWhenText(ctx, value.checkedAt),
                                 tr(if (value.source == "ocr") S.local_query_source_ocr else S.local_query_source_tree)),
-                                color = Color(0x99FFFFFF), fontSize = 11.5.sp)
+                                color = cs.onSurfaceVariantSummary, fontSize = 11.5.sp)
                         }
                     }
                     val active = launch
@@ -485,7 +488,7 @@ internal fun FullscreenQuerySheet(
                     if (fail != null && active == null) {
                         Text(queryHaltReason(fail.code), color = Palette.stopped, fontSize = 12.5.sp)
                         if (fail.step != null || fail.dispatched > 0)
-                            Text(tr(S.local_query_halt_at, (fail.step ?: (cur.taps.size - 1)) + 1, fail.dispatched), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
+                            Text(tr(S.local_query_halt_at, (fail.step ?: (cur.taps.size - 1)) + 1, fail.dispatched), color = cs.onSurfaceVariantSummary, fontSize = 11.5.sp)
                         if (fail.canRepair && fail.step != null && repair == null && !editing && itemFacts?.signerChanged != true) {
                             GlassPill(tr(S.local_query_repair_step, fail.step + 1), primary = false) {
                                 val n = fail.step; val e = Control.epoch
@@ -497,14 +500,15 @@ internal fun FullscreenQuerySheet(
                         val old = fix.item.current.taps[fix.step]
                         var mark by remember(fix) { mutableStateOf(old.marker.takeIf { it in fix.choices.markers } ?: fix.choices.markers.singleOrNull()) }
                         var next by remember(fix) { mutableStateOf(old.target.takeIf { it in fix.choices.targets }) }
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Glass.darkChip).padding(10.dp),
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainerHigh)
+                            .border(1.dp, cs.dividerLine, RoundedCornerShape(14.dp)).padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(tr(S.local_query_fix_hint, old.target), color = Color.White, fontSize = 12.5.sp)
-                            Text(tr(S.local_query_marker), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
+                            Text(tr(S.local_query_fix_hint, old.target), color = cs.onSurface, fontSize = 12.5.sp)
+                            Text(tr(S.local_query_marker), color = cs.onSurfaceVariantSummary, fontSize = 11.5.sp)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 fix.choices.markers.forEach { m -> GlassPill(m, primary = mark == m) { mark = m } }
                             }
-                            Text(tr(S.local_query_target), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
+                            Text(tr(S.local_query_target), color = cs.onSurfaceVariantSummary, fontSize = 11.5.sp)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 fix.choices.targets.forEach { t -> GlassPill(t, primary = next == t) { next = t } }
                             }

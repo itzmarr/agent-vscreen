@@ -193,7 +193,7 @@ fun OverviewTab(bottom: Dp) {
             AnimatedContent(home, modifier = m, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) }, label = "stage") { h ->
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                     when (h) {
-                        Home.ACTING, Home.IDLE -> Stage(s, mode, tasks.firstOrNull(), off) { shield = true }
+                        Home.ACTING, Home.IDLE -> Stage(s, mode, tasks.firstOrNull(), off, svc == ServiceControl.State.HIDDEN) { shield = true }
                         Home.BROKEN -> FixCard(problems, setupLeft)
                         Home.FIRST -> FirstUse(setupLeft)
                     }
@@ -239,7 +239,7 @@ fun OverviewTab(bottom: Dp) {
  * landscape screen gets the card's full width with the words under it instead of a sliver beside them.
  */
 @Composable
-private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?, off: Boolean = false, power: () -> Unit = {}) {
+private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?, off: Boolean = false, onDemand: Boolean = false, power: () -> Unit = {}) {
     val ctx = LocalContext.current
     val live = s.displayId != null && !s.idle
     val ratio = if (s.screenHeight > 0) s.screenWidth.toFloat() / s.screenHeight else 0.45f
@@ -257,7 +257,7 @@ private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?,
             picture(Modifier.fillMaxWidth())
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { StageWords(s, mode, last, live, app, icon, off) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { StageWords(s, mode, last, live, app, icon, off, onDemand) }
                 Spacer(Modifier.width(8.dp))
                 StageActions(s, live, open, off, power)
             }
@@ -265,7 +265,7 @@ private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?,
             picture(Modifier.width(112.dp))
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f).height(112.dp / ratio), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StageWords(s, mode, last, live, app, icon, off)
+                StageWords(s, mode, last, live, app, icon, off, onDemand)
                 Spacer(Modifier.weight(1f))
                 StageActions(s, live, open, off, power)
             }
@@ -274,14 +274,27 @@ private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?,
 }
 
 @Composable
-private fun StageWords(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?, live: Boolean, app: String?, icon: androidx.compose.ui.graphics.ImageBitmap?, off: Boolean) {
+private fun StageWords(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?, live: Boolean, app: String?, icon: androidx.compose.ui.graphics.ImageBitmap?, off: Boolean, onDemand: Boolean = false) {
     val c = MiuixTheme.colorScheme
+    val serviceAlive by HostService.alive.collectWhileVisible()
+    val statusLine = when {
+        live -> (app ?: tr(S.overview_screen)) + " · ${s.screenWidth}×${s.screenHeight}"
+        s.displayId != null && s.powerSaving -> tr(S.overview_background_screen_paused_power_saving)
+        off -> tr(S.overview_service_off)
+        onDemand && !serviceAlive -> tr(S.connect_on_demand)
+        else -> tr(S.overview_standby)
+    }
+    val mainLine = when {
+        live -> humanAction(LocalContext.current, s.action ?: Palette.word(mode))
+        off -> tr(S.overview_the_service_is_off_agents)
+        onDemand && !serviceAlive -> tr(S.overview_on_demand_ready_to_open)
+        else -> tr(S.overview_standby_created_when_an_agent)
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (live && icon != null) { AppBadge(icon, 22.dp); Spacer(Modifier.width(8.dp)) }
-        Text(if (live) (app ?: tr(S.overview_screen)) + " · ${s.screenWidth}×${s.screenHeight}" else tr(S.overview_background_screen_paused_power_saving),
-            fontSize = 13.sp, color = c.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(statusLine, fontSize = 13.sp, color = c.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    AnimatedContent(if (live) humanAction(LocalContext.current, s.action ?: Palette.word(mode)) else if (off) tr(S.overview_the_service_is_off_agents) else tr(S.overview_standby_created_when_an_agent),
+    AnimatedContent(mainLine,
         transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "step") { t ->
         Text(t, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }

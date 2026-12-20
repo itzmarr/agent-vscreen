@@ -410,6 +410,119 @@ internal class FieldPage(
         }
     }
 
+    /** Result of 1-tap smart selection on a frozen [FieldPage]. */
+    internal sealed interface SmartPick {
+        data class Matched(val match: FieldMatch) : SmartPick
+        data class NeedLabel(val value: El) : SmartPick
+        data class NeedPage(val value: El, val label: El) : SmartPick
+    }
+
+    /** Rank unique stable text markers strictly above [topY], preferring toolbar titles, headings, and top large text. */
+    private fun rankedPageMarkers(topY: Int, exclude: Set<El>): List<El> =
+        cells.filter { c ->
+            c !in exclude &&
+                c.box.bottom <= topY + edgePad(c.box, c.box) &&
+                LocalQueries.text(c.text) &&
+                FieldValue.parse(c.text).number == null &&
+                cells.count { fieldWordsAgree(it.text, c.text) } == 1
+        }.sortedWith(
+            compareByDescending<El> { it.toolbarTitle }
+                .thenByDescending { it.heading }
+                .thenByDescending { it.fromA11y && it.plain }
+                .thenBy { it.box.top / 160 }
+                .thenByDescending { it.box.height() }
+                .thenBy { it.box.top }
+        )
+
+    /** Auto-complete the best unique page marker above an already-validated ([value], [label]) pair. */
+    internal fun autoCompletePage(value: El, label: El): FieldMatch? {
+        val topY = minOf(value.box.top, label.box.top)
+        for (marker in rankedPageMarkers(topY, setOf(value, label))) {
+            val m = runCatching { select(value, label, marker) }.getOrNull() ?: continue
+            if (m.value == value && m.label == label && m.page == marker) return m
+        }
+        return null
+    }
+
+    /**
+     * 1-tap smart field inference: from a single user tap/box on either a value ("已关闭", "72%") or its row label
+     * ("WLAN", "电量"), automatically infer the unique paired anchor and top page title, verified through the exact
+     * same strict [select] / [resolve] rules. Falls back cleanly to [SmartPick.NeedLabel] or [SmartPick.NeedPage]
+     * only when the page genuinely lacks an unambiguous neighbor or header.
+     */
+    internal fun smartSelect(tapped: El): SmartPick {
+        var fallbackNeedPage: SmartPick.NeedPage? = null
+        fun tryPair(value: El, label: El): SmartPick.Matched? {
+            if (label == value || !LocalQueries.text(label.text)) return null
+            if (cells.count { fieldWordsAgree(it.text, label.text) } != 1) return null
+            if (runCatching { validateStep2(value, label) }.isFailure) return null
+            val matched = autoCompletePage(value, label)
+            if (matched != null) return SmartPick.Matched(matched)
+            if (fallbackNeedPage == null) fallbackNeedPage = SmartPick.NeedPage(value, label)
+            return null
+        }
+
+        // 1) Tapped cell is the value to the right (or LTR/RTL value side) of a unique label on the same row.
+        val besideLabels = cells.filter { lbl -> lbl != tapped && detectLayout(lbl, tapped) == FieldLayout.BESIDE }
+            .sortedWith(
+                compareBy<El> { FieldValue.parse(it.text).number != null }
+                    .thenBy { abs(tapped.box.left - it.box.right).coerceAtMost(abs(it.box.left - tapped.box.right)) }
+            )
+        for (lbl in besideLabels) tryPair(value = tapped, label = lbl)?.let { return it }
+
+        // 2) Tapped cell is the label of a unique value on the same row (e.g. user tapped "WLAN" on "WLAN | 已关闭").
+        if (LocalQueries.text(tapped.text) && cells.count { fieldWordsAgree(it.text, tapped.text) } == 1) {
+            val besideValues = cells.filter { v -> v != tapped && detectLayout(tapped, v) == FieldLayout.BESIDE }
+            if (besideValues.size == 1) {
+                tryPair(value = besideValues.single(), label = tapped)?.let { return it }
+            }
+        }
+
+        // 3) Tapped cell is a vertical value under/above a label (numeric KPI card or tightly stacked subtitle).
+        // For text-over-text cards (e.g. title "kilon" over subtitle "荣耀账号"), the top item is the label (Tier 4),
+        // so only match ABOVE here when the tapped top item is numeric (e.g. hero "72%" above caption "当前电量").
+        val tappedIsNumeric = FieldValue.parse(tapped.text).number != null
+        val verticalLabels = cells.mapNotNull { lbl ->
+            if (lbl == tapped) return@mapNotNull null
+            val lay = detectLayout(lbl, tapped) ?: return@mapNotNull null
+            if (lay != FieldLayout.BELOW && lay != FieldLayout.ABOVE) return@mapNotNull null
+            if (lay == FieldLayout.ABOVE && !tappedIsNumeric) return@mapNotNull null
+            if (FieldValue.parse(lbl.text).number != null && !tappedIsNumeric) return@mapNotNull null
+            val gap = (if (lay == FieldLayout.BELOW) tapped.box.top - lbl.box.bottom else lbl.box.top - tapped.box.bottom).coerceAtLeast(0)
+            val minH = minOf(lbl.box.height(), tapped.box.height())
+            if (!tappedIsNumeric && gap > minH * 4 / 3) return@mapNotNull null
+            Triple(lbl, lay, gap)
+        }.sortedWith(
+            compareBy<Triple<El, FieldLayout, Int>> { FieldValue.parse(it.first.text).number != null }
+                .thenBy { it.second != FieldLayout.BELOW }
+                .thenBy { it.third }
+        )
+        for ((lbl, _, _) in verticalLabels) tryPair(value = tapped, label = lbl)?.let { return it }
+
+        // 4) Tapped cell is the label above/below a tight vertical value (e.g. "电量" over "72%", "kilon" over subtitle).
+        if (LocalQueries.text(tapped.text) && cells.count { fieldWordsAgree(it.text, tapped.text) } == 1) {
+            val verticalValues = cells.mapNotNull { v ->
+                if (v == tapped) return@mapNotNull null
+                val lay = detectLayout(tapped, v) ?: return@mapNotNull null
+                if (lay != FieldLayout.BELOW && lay != FieldLayout.ABOVE) return@mapNotNull null
+                val vNumeric = FieldValue.parse(v.text).number != null
+                if (lay == FieldLayout.ABOVE && !vNumeric) return@mapNotNull null
+                val gap = (if (lay == FieldLayout.BELOW) v.box.top - tapped.box.bottom else tapped.box.top - v.box.bottom).coerceAtLeast(0)
+                val minH = minOf(tapped.box.height(), v.box.height())
+                if (!vNumeric && gap > minH) return@mapNotNull null
+                Triple(v, lay, gap)
+            }.sortedWith(
+                compareBy<Triple<El, FieldLayout, Int>> { it.second != FieldLayout.BELOW }
+                    .thenBy { it.third }
+            )
+            verticalValues.firstOrNull()?.let { (v, _, _) ->
+                tryPair(value = v, label = tapped)?.let { return it }
+            }
+        }
+
+        return fallbackNeedPage ?: SmartPick.NeedLabel(tapped)
+    }
+
     /**
      * Step-3 picker validation + selection on a frozen capture: gives explicit geometric reasons instead of
      * misreporting user tap errors as STALE_ELEMENT ("page changed").

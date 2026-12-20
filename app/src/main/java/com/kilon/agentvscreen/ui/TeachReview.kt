@@ -30,16 +30,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -200,17 +198,17 @@ internal fun ReviewPane(
         Row(Modifier.fillMaxWidth().glassSheet(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // 1.4.0-beta11: discarding asks once more (it cannot be undone).
-            if (querySaved) TextButton(enabled = !savingQuery, onClick = { Teach.clearResult(ctx); onLeave() }) {
+            if (querySaved) LinkButton(enabled = !savingQuery, onClick = { Teach.clearResult(ctx); onLeave() }, compact = true) {
                 Text(tr(S.connect_done), fontWeight = FontWeight.SemiBold)
-            } else TextButton(enabled = !savingQuery, onClick = { if (sure) { discard(ctx, r); onLeave() } else sure = true }) {
-                Text(if (sure) tr(S.asks_discard_for_sure) else tr(S.asks_discard), color = if (sure) Palette.stopped else Color.Unspecified)
+            } else LinkButton(enabled = !savingQuery, onClick = { if (sure) { discard(ctx, r); onLeave() } else sure = true }, compact = true) {
+                Text(if (sure) tr(S.asks_discard_for_sure) else tr(S.asks_discard), color = if (sure) Palette.stopped else MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
             Spacer(Modifier.weight(1f))
             // 1.4.0-beta11: 重录 stays on this page (the live pane); without the screen it is off and says why.
-            OutlinedButton(enabled = !screenGone && !savingQuery, onClick = onAgain, modifier = Modifier.height(48.dp)) {
+            SoftButton(enabled = !screenGone && !savingQuery, onClick = onAgain, compact = true) {
                 Text(if (screenGone) tr(S.fullscreen_activity_background_screen_closed_cannot_record) else tr(S.teach_review_record_again))
             }
-            Button(enabled = !savingQuery && name.isNotBlank() && keep.isNotEmpty() && r.app != null, onClick = { save(ctx, r, name, steps, params, keep); onLeave() }, modifier = Modifier.height(48.dp)) {
+            PrimaryButton(enabled = !savingQuery && name.isNotBlank() && keep.isNotEmpty() && r.app != null, onClick = { save(ctx, r, name, steps, params, keep); onLeave() }, compact = true) {
                 Text(tr(S.automation_save), fontWeight = FontWeight.SemiBold)
             }
         }
@@ -388,11 +386,11 @@ private fun QueryDraftCard(
                 LocalQueries.verify(checkNotNull(lesson.app), group.reviewed(selected), outputs)
             }.isSuccess
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = onPickOutput, enabled = outputs.size < LocalQueries.MAX_OUTPUTS && request == null) {
+                SoftButton(onClick = onPickOutput, enabled = outputs.size < LocalQueries.MAX_OUTPUTS && request == null, compact = true) {
                     Text(tr(if (outputs.isEmpty()) S.local_query_pick_output else S.local_query_add_option))
                 }
-                Button(enabled = valid && LocalQueries.text(name, 40) && request == null,
-                    onClick = { request = QuerySave(name, selected, outputs, Control.epoch) }) {
+                PrimaryButton(enabled = valid && LocalQueries.text(name, 40) && request == null,
+                    onClick = { request = QuerySave(name, selected, outputs, Control.epoch) }, compact = true) {
                     Text(tr(S.local_query_save), fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -484,16 +482,22 @@ private fun LocalFieldSelectPane(
 
         Row(Modifier.fillMaxWidth().glassSheet(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = selection::undoPick, enabled = revealProtected && picked.isNotEmpty()) {
-                Text(tr(S.field_undo_pick))
+            if (revealProtected && match != null && !selection.manualMode) {
+                SoftButton(onClick = selection::enterManualMode, compact = true) {
+                    Text(tr(S.field_manual_adjust))
+                }
+            } else {
+                LinkButton(onClick = selection::undoPick, enabled = revealProtected && picked.isNotEmpty(), compact = true) {
+                    Text(tr(S.field_undo_pick))
+                }
             }
-            if (revealProtected && picked.size > 1) {
-                TextButton(onClick = selection::clearPicks) {
+            if (revealProtected && (picked.size > 1 || selection.manualMode)) {
+                LinkButton(onClick = selection::exitManualMode, compact = true) {
                     Text(tr(S.field_reset))
                 }
             }
             Spacer(Modifier.weight(1f))
-            Button(enabled = revealProtected && match != null, onClick = { selection.requestRead(sendAfter = true) }, modifier = Modifier.height(48.dp)) {
+            PrimaryButton(enabled = revealProtected && match != null, onClick = { selection.requestRead(sendAfter = true) }) {
                 Text(tr(S.local_query_keep_output), fontWeight = FontWeight.SemiBold)
             }
         }
