@@ -2,6 +2,14 @@
 
 Full release history follows newest first. See also [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) and [中文版本记录](CHANGELOG.zh-CN.md).
 
+## 2.1.0-beta3 (versionCode 112)
+
+Records › Routines hierarchy redesign, hardened PR #144 system-Tailscale On-Demand wake & VPN rebind, and real-device regression polish.
+
+- **Records › Routines directory, detail page, and bottom sheets.** Replaced sprawling inline note walls with a compact per-app directory (keeping saved queries at the top and cross-app batch selection intact), a dedicated per-app second-level Miuix page, and scrollable Miuix bottom sheets for notes, routines, habits, and queries; icons reuse `AppCatalog` off the main thread and batch deletes write once per app on IO.
+- **System Tailscale On-Demand wake & same-IP VPN rebind (hardened PR #144).** Added atomic `GATE op 7` configuration, enforced a single tailnet listener owner (`OFF / APP / GATE`), tracked actual bound ports and `ifIndex` / `NetworkHandle` rebinds, and brought Gate tailnet preface reads inside HTTP timeout and idle eviction accounting.
+- **Visual drag-box hit fallback & decoupled blank-feed probing.** Dragging around left-aligned text inside full-width headers falls back to proven OCR visual bounds without matching blank padding or altering resolver/anchor geometry; added fullscreen `UserTouch.cancel()` safety on gesture interruption and decoupled blank-screen health probes from background OCR scheduling.
+
 ## 2.1.0-beta2 (versionCode 111)
 
 Consolidation and real-device polish pass over 2.1.0-beta1: unified native Miuix / dark-glass UI and removal of over-defensive false blocks.

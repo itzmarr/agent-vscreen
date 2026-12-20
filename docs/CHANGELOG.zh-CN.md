@@ -2,6 +2,14 @@
 
 以下按时间倒序列出完整版本历史；另见 [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) 与 [English Changelog](CHANGELOG.md)。
 
+## 2.1.0-beta3（versionCode 112）
+
+「记录 › 示教」层级改版、PR #144 系统 Tailscale 按需唤醒加固合入，以及真机回归细节打磨。
+
+- **「记录 › 示教」目录与抽屉改版**。一级页按应用收拢为紧凑目录并置顶本机查询，保留跨应用批量分享/删除与全局搜索；点进应用二级页按查询/示教/笔记/习惯分组，点击任意项均在 Miuix 底部抽屉中完整查看、复制、分享或确认删除；图标复用 `AppCatalog` 后台缓存，批量删除与单应用快照移出主线程。
+- **系统 Tailscale 按需唤醒与同 IP VPN 自动重绑（PR #144 增强合入）**。新增原子 `GATE op 7` 配置提交，统一单一监听所有者（`OFF / APP / GATE`）与实际绑定端口状态，支持同 IP 重建 `tun0` 按 `ifIndex` / `NetworkHandle` 自动重绑，并将内部前置行读取纳入 HTTP 超时与空闲连接淘汰保护。
+- **视觉框选命中与纯色探针解耦**。框选整行宽标题（如顶部「设置」）左侧文字时按已验证 OCR 视觉框回退命中（不误选留白，不改变字段解析与像素锚点）；全屏页补充手势取消 `UserTouch.cancel()` 兜底，纯色画面健康探针与后台 OCR 调度解耦并增强诊断输出。
+
 ## 2.1.0-beta2（versionCode 111）
 
 对 2.1.0-beta1 做整体收口重构：统一原生 Miuix / 暗玻璃单屏交互，并移除真机上的误拦与过度防御。

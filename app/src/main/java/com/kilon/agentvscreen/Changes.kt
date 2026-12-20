@@ -38,6 +38,26 @@ object Changes {
     /** Releases ordered newest first. Add a new [Release] entry whenever versionCode bumps. */
     val releases: List<Release> = listOf(
         Release(
+            versionCode = 112,
+            versionName = "2.1.0-beta3",
+            items = listOf(
+                Item(Kind.IMPROVED, Audience.USER, "「记录 › 示教」改版为应用目录、二级详情页与底部抽屉",
+                    "不再把每个应用的冗长攻略笔记平铺成文字墙：一级页按应用汇总为紧凑目录（并保留跨应用批量分享/删除与本机查询快捷入口），点进应用二级页后按查询/示教/笔记/习惯分组，点击任意项均在 Miuix 底部抽屉中完整阅读、复制、分享或确认删除。",
+                    "Redesigned Records › Routines into an app directory, detail page, and bottom sheets",
+                    "Long agent notes no longer sprawl across the main list: the top view groups everything cleanly by app (keeping cross-app batch selection and saved queries handy), each app opens its own second-level Miuix page, and every note, routine, habit or query opens in a scrollable bottom sheet.",
+                    Route.Lessons),
+                Item(Kind.IMPROVED, Audience.BOTH, "系统 Tailscale 按需唤醒与同 IP VPN 重建自动重绑（PR #144 增强合入）",
+                    "合入并加固 PR #144：按需模式下由特权 Gate 通过原子配置（op 7）统一托管系统 Tailscale 监听与唤醒，重建同 IP 的 tun0 时按 ifIndex / NetworkHandle 自动重绑，且修复了监听所有权切换、实际绑定地址汇报与前置行超时/淘汰契约。",
+                    "On-Demand wake and same-IP VPN rebind for system Tailscale (hardened PR #144)",
+                    "Absorbed and hardened PR #144: the privileged Gate atomically manages system Tailscale forwarding and On-Demand wake (GATE op 7), rebinds automatically on same-IP tun0 recreation, enforces single-owner listener switching, reports actual bound ports, and keeps preface reads inside HTTP timeout/eviction limits.",
+                    Route.Remote),
+                Item(Kind.IMPROVED, Audience.BOTH, "圈选宽标题命中优化与副屏纯色采集健康探针解耦",
+                    "框选整行宽标题（如系统设置顶部「设置」）的左侧文字时，按已验证的 OCR 视觉文字框精准回退命中而不误选空白区域，且不改动字段解析与像素锚点；全屏页手势补充取消兜底，并将纯色画面健康探针与后台 OCR 调度解耦以完善诊断证据。",
+                    "Visual-bounds drag-selection fallback and decoupled picture-feed health probing",
+                    "Dragging around left-aligned text inside full-width headers now falls back to proven OCR visual bounds without matching blank padding or altering resolver geometry; fullscreen touch gestures always cancel cleanly on interruption, and blank-screen health probes no longer wait behind paused or busy OCR."),
+            ),
+        ),
+        Release(
             versionCode = 111,
             versionName = "2.1.0-beta2",
             items = listOf(
