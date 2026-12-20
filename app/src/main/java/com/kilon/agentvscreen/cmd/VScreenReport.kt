@@ -61,7 +61,9 @@ internal data class El(val n: Int, val text: String, val box: Rect, val fromA11y
                        val textBoxes: List<Rect> = emptyList(),
                        /** 2.1.0-beta1: the app that owns the node (result fields only; null elsewhere). */
                        val pkg: String? = null,
-                       val fieldExcluded: Boolean = false) {
+                       val fieldExcluded: Boolean = false,
+                       /** Tight OCR visual text bounds proven for this cell (used only for drag-box hit fallback, never layout/resolve). */
+                       val visualBox: Rect? = null) {
     val placeholder: Boolean get() = kind != ElKind.TEXT
     /** Nothing can be done with it: plain words. */
     val plain: Boolean get() = !clickable && !editable && !scrollable && checked == null && !password

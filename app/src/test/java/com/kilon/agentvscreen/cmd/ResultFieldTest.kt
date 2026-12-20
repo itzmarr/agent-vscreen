@@ -570,4 +570,41 @@ class ResultFieldTest {
         assertFalse(com.kilon.agentvscreen.core.Change.identicalIn(a, b, listOf(anchor), com.kilon.agentvscreen.core.Change.PAGE_OVER_MOTION, listOf(animated)))
         a.recycle(); b.recycle()
     }
+
+    @Test fun dragBoxOverLeftAlignedTextInsideFullWidthHeaderMatchesVisualBoundsButBlankPaddingDoesNot() {
+        val wideTitle = El(0, "设置", Rect(0, 180, 1264, 340), true)
+        val ocrTitle = VScreenOcr.Item("设置", Rect(60, 210, 260, 320), emptyList())
+        val label = El(0, "WLAN", Rect(60, 420, 300, 470), true)
+        val value = El(0, "已关闭", Rect(60, 480, 260, 530), true)
+        val els = fieldElements(
+            1800,
+            listOf(wideTitle, label, value),
+            listOf(
+                ocrTitle,
+                VScreenOcr.Item("WLAN", Rect(60, 420, 240, 470), emptyList()),
+                VScreenOcr.Item("已关闭", Rect(60, 480, 240, 530), emptyList()),
+            ),
+        )
+        val fp = FieldPage(activity, els, 1, 100)
+
+        // Dragging around the visible "设置" text on the left succeeds via proven OCR visualBox.
+        val pickedTitle = fp.pick(Rect(54, 200, 293, 335))
+        assertEquals("设置", pickedTitle.text)
+        // Original layout box is preserved untouched for resolver & anchors.
+        assertEquals(wideTitle.box, pickedTitle.box)
+
+        // Dragging on blank right-side padding of the full-width node must still throw NOT_FOUND.
+        try {
+            fp.pick(Rect(850, 200, 1100, 335))
+            fail("Blank padding inside full-width title node must not match")
+        } catch (e: ActionError) {
+            assertEquals("NOT_FOUND", e.code)
+        }
+
+        // Selecting and resolving still works cleanly without changing resolver geometry.
+        val m = fp.select(fp.pick(value.box), fp.pick(label.box), pickedTitle)
+        assertEquals("已关闭", m.value.text)
+        assertEquals("设置", m.page.text)
+        assertTrue(wideTitle.box in m.anchors)
+    }
 }

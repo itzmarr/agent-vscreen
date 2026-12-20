@@ -173,7 +173,10 @@ internal fun fieldElements(height: Int, nodes: List<El>, ocr: List<VScreenOcr.It
         if (byGlyph.isNotEmpty()) {
             val visual = byGlyph.sortedWith(compareBy<Pair<Rect, String>>({ it.first.centerY() / 12 }, { it.first.left }))
                 .joinToString("") { it.second }
-            if (fieldWordsAgree(node.text, visual)) return@mapNotNull node
+            if (fieldWordsAgree(node.text, visual)) {
+                val vbox = Rect(byGlyph.first().first).also { r -> byGlyph.forEach { r.union(it.first) } }
+                return@mapNotNull node.copy(visualBox = vbox)
+            }
             disputed += Rect(b)
             return@mapNotNull null
         }
@@ -187,7 +190,10 @@ internal fun fieldElements(height: Int, nodes: List<El>, ocr: List<VScreenOcr.It
         consumed += drawnIdx
         // Mask only the disagreeing node's own box so neighboring cells remain readable.
         if (!same) disputed += Rect(b)
-        if (same) node else null
+        if (same) {
+            val vbox = Rect(words[drawnIdx.first()].box).also { r -> drawnIdx.forEach { r.union(words[it].box) } }
+            node.copy(visualBox = vbox)
+        } else null
     }
     val leftoverWords = words.indices.filterNot { it in consumed }.map { words[it] }
     // Only rectangles and the exclusion flag survive for private inputs; never keep their content.
@@ -288,9 +294,17 @@ internal class FieldPage(
             throw ActionError("NOT_FOUND", tr(S.field_pick_empty))
         }
         val hits = cells.filter { bounds.contains(it.box.centerX(), it.box.centerY()) }
-        return when (hits.size) {
+        if (hits.size == 1) return hits.single()
+        if (hits.size > 1) throw ActionError("AMBIGUOUS", tr(S.field_pick_multiple))
+        // Fallback for full-width accessibility title/header nodes whose drawn text sits on one side:
+        // only use the tight OCR visual bounds proven for that cell, so dragging across blank padding never matches.
+        val visualHits = cells.filter { cell ->
+            val vb = cell.visualBox ?: return@filter false
+            bounds.contains(vb.centerX(), vb.centerY())
+        }
+        return when (visualHits.size) {
             0 -> throw ActionError("NOT_FOUND", tr(S.field_pick_empty))
-            1 -> hits.single()
+            1 -> visualHits.single()
             else -> throw ActionError("AMBIGUOUS", tr(S.field_pick_multiple))
         }
     }
