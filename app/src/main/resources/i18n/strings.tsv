@@ -2711,6 +2711,7 @@ vscreen_rules_failed	agent	失败：{0}	Failed: {0}
 vscreen_rules_failed_2	agent	失败	Failed	失敗
 vscreen_rules_notification_not_sent	agent	（通知没发出去：	 (notification not sent: 
 vscreen_rules_notifies_the_user	agent	通知用户	notifies the user
+vscreen_rules_paused_for_heat	agent	{0}（已暂停：手机降温后，没到时间的盯守会自动恢复）	{0} (paused: once the phone has cooled down, watches with time left come back by themselves)
 vscreen_rules_replaced_by_a_new_watch	agent	被同名的新盯守替换	replaced by a new watch with the same name
 vscreen_rules_screen_watches	agent	副屏盯守	Screen watches
 vscreen_rules_seen	agent	看到：{0}	seen: {0}

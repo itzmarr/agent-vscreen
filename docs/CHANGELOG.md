@@ -2,6 +2,14 @@
 
 Full release history follows newest first. See also [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) and [中文版本记录](CHANGELOG.zh-CN.md).
 
+## 2.1.0-beta2 (versionCode 111)
+
+Consolidation and real-device polish pass over 2.1.0-beta1: unified native Miuix / dark-glass UI and removal of over-defensive false blocks.
+
+- **Unified native UI.** Deleted the standalone `FieldPicker` dialog and raw Material 3 forms: `ask --field` runs directly in the full-screen `RequestCard` (with scroll-first, undo, scrollable preview, feedback, and send-revision protection); saved queries live in Records › Routines with shared search and a translucent full-screen sheet distinguishing zero-tap refresh from multi-step runs; private query grants, revocations and privacy-safe history live on the pairing's Connect page with one-tap launch from Home.
+- **Real-app reliability & safety hardening.** Fixed `PictureFeed.secureWindowIn` bleeding main-display `FLAG_SECURE` flags into virtual-display Settings via trailing `Hiding System Alert Windows:` sections; removed whole-page refusals for search bars and partial accessibility subtrees; added vertical (`BELOW`/`ABOVE`) layouts with local competitor guards, merged single-line OCR proof, moving-region skips, clickable-row deduplication, and fail-closed in-memory revocation before journal writes.
+- **Thermal watch pause & regressions.** Thermal stops pause watches instead of discarding them and resume automatically once cooled; includes `#138` frozen-card false alarm fix, optional `args` for MCP `vscreen_keep`, `collect` uniform-list first-row preservation, and `<screen-data>` fencing across all text note paths.
+
 ## 2.1.0-beta1 (versionCode 110)
 
 First 2.1.0 beta. It combines the work tried in three unpublished alphas (codes 96–98) and the fixes from their review.

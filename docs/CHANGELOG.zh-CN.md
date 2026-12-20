@@ -2,6 +2,14 @@
 
 以下按时间倒序列出完整版本历史；另见 [GitHub Releases](https://github.com/kilolonion/agent-vscreen/releases) 与 [English Changelog](CHANGELOG.md)。
 
+## 2.1.0-beta2（versionCode 111）
+
+对 2.1.0-beta1 做整体收口重构：统一原生 Miuix / 暗玻璃单屏交互，并移除真机上的误拦与过度防御。
+
+- **界面统一收编**。删除独立的 `FieldPicker` 弹窗与裸 Material 3 表单：`ask --field` 直接融入副屏全屏页的 `RequestCard`（支持先移动过去、退一步、滚动预览、说一句及发送防竞态）；本机查询收编进「记录 › 示教」与统一搜索，支持在副屏半透明浮层中区分「刷新」与「按 N 步运行」；私人查询开放/撤销/历史归位至「接入」配对详情页，首页「等你处理」一键拉起对应应用。
+- **真实应用可用性与安全边界修平**。修复 `PictureFeed.secureWindowIn` 跨 `Hiding System Alert Windows:` 段串读主屏 `FLAG_SECURE` 导致系统设置被误判为防截屏页的问题；不再因搜索框或残缺无障碍子树整页拒死；新增竖排（`BELOW`/`ABOVE`）布局与局部竞争检测、单行 OCR 多节点合并验证、动画区跳过、单文字可点击行去重，以及私人查询撤销先失效内存授权的原子性修正。
+- **过热暂停盯守与回归修复**。过热停止改为暂停盯守并在降温后自动恢复；包含 `#138` 首页冻结误报修复、MCP `vscreen_keep` 可选参数修正、`collect` 规则列表首项保留，以及文本回复【注意】的 `<screen-data>` 围栏统一。
+
 ## 2.1.0-beta1（versionCode 110）
 
 2.1.0 的第一个测试版，合并了三个未发布的 alpha（code 96–98）以及 review 后的修复。

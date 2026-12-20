@@ -45,17 +45,29 @@ internal class FieldCapture(
     }
 
     /**
-     * The reviewed boxes ([anchors]) must be pixel-identical in the newest picture; the rest of the page may
-     * only have settled (a clock or a spinner). A new label elsewhere cannot move or change what was read.
+     * The reviewed boxes ([anchors]) must be pixel-identical in the newest picture. The rest of the page only has to
+     * remain the same page (leaving continuously animating regions out via [moving]), so a video or carousel elsewhere
+     * on the screen does not spuriously fail a read.
      */
     fun verify(sid: String, anchors: List<Rect>) {
         val d = fieldDisplay(sid, generation)
         if (page.activity != checkedActivity(d, sid, checkSecure = false)) fieldChanged()
-        d.catchUp()
-        if (fieldDisplay(sid, generation) !== d) fieldChanged()
-        if (!Change.identicalIn(frame, d.latestFrame(), anchors) ||
-            d.hasPendingFrame || fieldDisplay(sid, generation) !== d) fieldChanged()
+        if (!Change.identicalIn(frame, newestFrame(d), anchors, FIELD_REST, moving(d)) ||
+            fieldDisplay(sid, generation) !== d) fieldChanged()
     }
+}
+
+private const val FIELD_REST = Change.PAGE_OVER_MOTION
+
+/** Regions on [d] that keep animating on their own (video, carousel); excluded from rest-of-page checks, never anchors. */
+private fun moving(d: VScreenDisplay): List<Rect> =
+    runCatching { com.kilon.agentvscreen.core.VScreenPerception.mask(d.displayId)?.rects }.getOrNull().orEmpty()
+
+/** Catch up up to twice so an animated page holding one pending frame does not immediately fail capture. */
+private fun newestFrame(d: VScreenDisplay): Bitmap? {
+    d.catchUp()
+    if (d.hasPendingFrame) d.catchUp()
+    return d.latestFrame()
 }
 
 /** Inside a screen action: the screen was woken (and unparked) by the action itself. */
@@ -93,8 +105,8 @@ internal fun VScreenOffloadHandler.captureField(sid: String, generation: Long, o
     if (snap.staleNote != null || before != snap.activity || before != checkedActivity(d, sid, checkSecure = false) ||
         fieldDisplay(sid, generation) !== d) fieldChanged()
     // The page has settled; the boxes a reading depends on are compared exactly once they are known.
-    val latest = d.latestFrame() ?: fieldChanged()
-    if (!Change.same(frame, latest, Change.Level.SETTLED) || d.hasPendingFrame) fieldChanged()
+    val latest = newestFrame(d) ?: fieldChanged()
+    if (!Change.identicalIn(frame, latest, emptyList(), FIELD_REST, moving(d))) fieldChanged()
     return FieldCapture(frame, FieldPage(before, snap.els, snap.version, Clock.wallMs()), generation, snap.items.takeIf { onlyPackage != null })
 }
 

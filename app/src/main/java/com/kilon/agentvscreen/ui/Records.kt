@@ -268,7 +268,7 @@ internal fun EmptyState(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 private fun Plans() {
     val app = LocalApp.current
     val tokens by com.kilon.agentvscreen.api.Tokens.list.collectAsState()
-    val watches by VScreenRules.cards.collectWhileVisible(VScreenRules.cards.value)
+    val watches by VScreenRules.cards.collectWhileVisible()
     SchedulesCards(app.tick, showEmpty = watches.isEmpty())
     if (watches.isNotEmpty()) Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
         watches.forEach { l ->

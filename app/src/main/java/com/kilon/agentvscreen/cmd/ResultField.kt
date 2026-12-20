@@ -119,11 +119,12 @@ internal fun fieldElements(height: Int, nodes: List<El>, ocr: List<VScreenOcr.It
     val masks = nodes.filter { it.privateField || (pkg != null && it.pkg != null && it.pkg != pkg) }
     fun allowed(b: Rect) = !b.isEmpty && b.top >= 0 && b.bottom <= height &&
         masks.none { Rect.intersects(it.box, b) }
-    val words = ocr.filter { allowed(it.box) && !VScreenOcr.isJunk(it) }.map {
+    val ocrItems = ocr.filter { allowed(it.box) && !VScreenOcr.isJunk(it) }
+    val words = ocrItems.map {
         val (kind, text) = tidy(it.text)
         El(0, if (kind == ElKind.TEXT) text else "", Rect(it.box), false, kind = kind)
     }
-    val consumed = HashSet<El>()
+    val consumed = HashSet<Int>()
     val disputed = ArrayList<Rect>()
     val tree = nodes.filter { node ->
         node !in masks && !node.placeholder && !node.scrollable && !node.iconButton &&
@@ -131,22 +132,67 @@ internal fun fieldElements(height: Int, nodes: List<El>, ocr: List<VScreenOcr.It
     }
     val routes = tree.filter { it.textBoxes.isNotEmpty() && it.clickable }
     val own = tree.filter { it.textBoxes.isEmpty() }
-    val accepted = own.filter { node ->
+    val cand = own.filter { node ->
         val b = node.box
         // A labelled container is not an extra column, nor an alternative stable page marker.
-        if (own.any { it !== node && b != it.box && b.contains(it.box) }) return@filter false
-        val drawn = words.filter { word ->
-            b.contains(word.box.centerX(), word.box.centerY()) || word.box.contains(b.centerX(), b.centerY())
-        }
-        if (drawn.isEmpty()) return@filter false
-        val visual = drawn.sortedBy { it.box.left }.joinToString("") { it.text }
-        val same = fieldWordsAgree(node.text, visual)
-        consumed += drawn
-        if (!same) disputed += Rect(b).apply { drawn.forEach { union(it.box) } }
-        same
+        own.none { it !== node && b != it.box && b.contains(it.box) }
     }
+    val preAccepted = HashSet<Int>()
+    // 2.1.0-beta2: one OCR line often merges an adjacent label and value (e.g. "靠窗区 8个") into a single box.
+    // Prove the covered nodes together (or via per-glyph boxes) instead of falsely disputing both.
+    fun boxArea(r: Rect) = r.width().toLong() * r.height()
+    val glyphHits = Array(cand.size) { ArrayList<Pair<Rect, String>>() }
+    ocrItems.forEachIndexed { wi, item ->
+        val glyphs = item.glyphs.filter { it.ch.isNotBlank() && !it.box.isEmpty }
+        if (glyphs.isNotEmpty() && glyphs.joinToString("") { it.ch }.filterNot(Char::isWhitespace) == item.text.filterNot(Char::isWhitespace)) {
+            var anyOwned = false
+            for (g in glyphs) {
+                val owners = cand.indices.filter { cand[it].box.contains(g.box.centerX(), g.box.centerY()) }
+                val least = owners.minOfOrNull { boxArea(cand[it].box) } ?: continue
+                anyOwned = true
+                owners.filter { boxArea(cand[it].box) == least }.forEach { glyphHits[it] += Rect(g.box) to g.ch }
+            }
+            if (anyOwned) consumed += wi
+            return@forEachIndexed
+        }
+        val covered = cand.indices.filter { item.box.contains(cand[it].box.centerX(), cand[it].box.centerY()) }
+        if (covered.size >= 2) {
+            val ordered = covered.sortedWith(compareBy<Int>({ cand[it].box.centerY() / 16 }, { cand[it].box.left }))
+            val combined = ordered.joinToString("") { cand[it].text }
+            if (fieldWordsAgree(combined, words[wi].text)) {
+                preAccepted += ordered
+                consumed += wi
+            }
+        }
+    }
+    val accepted = cand.indices.mapNotNull { idx ->
+        val node = cand[idx]
+        if (idx in preAccepted) return@mapNotNull node
+        val b = node.box
+        val byGlyph = glyphHits[idx]
+        if (byGlyph.isNotEmpty()) {
+            val visual = byGlyph.sortedWith(compareBy<Pair<Rect, String>>({ it.first.centerY() / 12 }, { it.first.left }))
+                .joinToString("") { it.second }
+            if (fieldWordsAgree(node.text, visual)) return@mapNotNull node
+            disputed += Rect(b)
+            return@mapNotNull null
+        }
+        val drawnIdx = words.indices.filter { wi ->
+            val wb = words[wi].box
+            b.contains(wb.centerX(), wb.centerY()) || wb.contains(b.centerX(), b.centerY())
+        }
+        if (drawnIdx.isEmpty()) return@mapNotNull null
+        val visual = drawnIdx.sortedBy { words[it].box.left }.joinToString("") { words[it].text }
+        val same = fieldWordsAgree(node.text, visual)
+        consumed += drawnIdx
+        // Mask only the disagreeing node's own box so neighboring cells remain readable.
+        if (!same) disputed += Rect(b)
+        if (same) node else null
+    }
+    val leftoverWords = words.indices.filterNot { it in consumed }.map { words[it] }
     // Only rectangles and the exclusion flag survive for private inputs; never keep their content.
-    return accepted + routes + words.filterNot { it in consumed } + masks.map { fieldMask(it.box).copy(password = it.password, editable = it.editable, search = it.search) } +
+    return accepted + routes + leftoverWords +
+        masks.map { fieldMask(it.box).copy(password = it.password, editable = it.editable, search = it.search) } +
         disputed.map(::fieldMask)
 }
 

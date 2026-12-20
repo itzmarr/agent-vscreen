@@ -548,4 +548,26 @@ class ResultFieldTest {
         assertTrue("Display 0 FullscreenActivity itself IS secure",
             com.kilon.agentvscreen.core.PictureFeed.secureWindowIn(dump, 0))
     }
+
+    @Test fun mergedSingleOcrLineProvesAdjacentNodesAndDisputeMasksOnlyItsOwnBox() {
+        val rowLabel = El(0, "靠窗区", Rect(30, 240, 140, 280), true)
+        val rowVal = El(0, "8个", Rect(160, 240, 230, 280), true)
+        val mergedLine = VScreenOcr.Item("靠窗区 8个", Rect(28, 238, 235, 282), emptyList())
+        val pageWord = VScreenOcr.Item(page.text, Rect(page.box), emptyList())
+        val els = fieldElements(800, listOf(page, rowLabel, rowVal), listOf(pageWord, mergedLine))
+        val fp = FieldPage(activity, els, 1, 100)
+        val m = fp.select(fp.pick(rowVal.box), fp.pick(rowLabel.box), fp.pick(page.box))
+        assertEquals("8个", m.value.text)
+
+        // A moving video area outside anchors is skipped by Change.identicalIn while anchors stay pixel-exact.
+        val a = android.graphics.Bitmap.createBitmap(120, 80, android.graphics.Bitmap.Config.ARGB_8888)
+        val b = android.graphics.Bitmap.createBitmap(120, 80, android.graphics.Bitmap.Config.ARGB_8888)
+        for (x in 60 until 110) for (y in 40 until 75) b.setPixel(x, y, android.graphics.Color.RED)
+        val anchor = Rect(10, 10, 40, 30)
+        val animated = Rect(55, 35, 115, 78)
+        assertTrue(com.kilon.agentvscreen.core.Change.identicalIn(a, b, listOf(anchor), com.kilon.agentvscreen.core.Change.PAGE_OVER_MOTION, listOf(animated)))
+        b.setPixel(15, 15, android.graphics.Color.WHITE)
+        assertFalse(com.kilon.agentvscreen.core.Change.identicalIn(a, b, listOf(anchor), com.kilon.agentvscreen.core.Change.PAGE_OVER_MOTION, listOf(animated)))
+        a.recycle(); b.recycle()
+    }
 }

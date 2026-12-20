@@ -125,7 +125,7 @@ fun OverviewTab(bottom: Dp) {
     val ctx = LocalContext.current
     val app = LocalApp.current
     val nav = LocalNav.current
-    val s by BackgroundOperation.state.collectWhileVisible(BackgroundOperation.state.value)
+    val s by BackgroundOperation.state.collectWhileVisible()
     var health by remember { mutableStateOf<List<Readiness.Item>>(emptyList()) }
     var tasks by remember { mutableStateOf<List<TaskLog.Card>>(emptyList()) }
     var taskSeen by remember { mutableStateOf(true) }
@@ -159,7 +159,7 @@ fun OverviewTab(bottom: Dp) {
     val mode = modeOf(s)
     // What only the user can fix. A stop the user pressed is not "broken": the stage says it and offers to resume.
     // 1.4.0-beta4: a service the user turned off is their choice, not a fault: the stage says so (no fix card).
-    val svc by ServiceControl.state.collectWhileVisible(ServiceControl.state.value)
+    val svc by ServiceControl.state.collectWhileVisible()
     val off = svc == ServiceControl.State.BLOCKED
     val problems = health.filter { it.code != "user_stopped" && it.code != "service_off" && (it.blocking || it.code in setOf("no_accessibility", "accessibility_cannot_see_display", "frozen_in_background")) }
     val setupLeft = app.items.isNotEmpty() && !app.allOk

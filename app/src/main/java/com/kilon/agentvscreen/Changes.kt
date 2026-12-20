@@ -38,6 +38,24 @@ object Changes {
     /** Releases ordered newest first. Add a new [Release] entry whenever versionCode bumps. */
     val releases: List<Release> = listOf(
         Release(
+            versionCode = 111,
+            versionName = "2.1.0-beta2",
+            items = listOf(
+                Item(Kind.IMPROVED, Audience.USER, "2.1 界面全面统一到原生设计语言",
+                    "删掉独立的深底圈选弹窗和裸 Material 3 表单：ask --field 直接在副屏全屏页的暗玻璃提问卡上完成（支持先滑过去、退一步、完整滚动预览和说一句）；本机查询收编进「记录 › 示教」与统一搜索，支持在副屏半透明暗玻璃浮层里刷新或单步修复；私人查询的开放、撤销与隐私历史归位到「接入」配对详情页，首页待办一键直达目标应用。",
+                    "Unified 2.1 UI into the app's native Miuix and dark-glass design",
+                    "Removed the standalone picker dialog and raw forms: ask --field runs directly inside the full-screen dark-glass request card (with scroll-first, undo, scrollable preview and feedback); saved queries live in Records › Routines with shared search and a translucent full-screen sheet; private query grants, revocations and history live on the pairing's Connect page with one-tap review from Home."),
+                Item(Kind.IMPROVED, Audience.BOTH, "解除真实应用上的误拦与识别僵化",
+                    "修复主屏防截屏窗口被 dumpsys 汇总段串读进副屏导致系统设置等页面误报无法安全读取的问题；不再因搜索框或无障碍树残缺子节点整页拒绝；支持上下排版卡片、前缀货币、单行 OCR 合并证明相邻节点、动画区跳过，以及系统设置整行可点击按钮的去重匹配。",
+                    "Fixed false security blocks and rigid field matching on real apps",
+                    "Fixed main-screen FLAG_SECURE flags bleeding into virtual-display Settings via dumpsys trailing sections; removed whole-page refusals for search bars and partial accessibility subtrees; added vertical ABOVE/BELOW layout matching with local competitor checks, merged single-line OCR proof, moving-region skips, and clickable-row deduplication."),
+                Item(Kind.IMPROVED, Audience.BOTH, "过热停止改为暂停盯守，降温后自动恢复",
+                    "触发过热停止时不再永久删掉未到期的盯守，改为暂停并保留列表，冷却恢复后自动续跑；同步修复首页冻结误报（#138）、MCP keep 参数误标必填、collect 列表漏首项与文本回复【注意】围栏隔离。",
+                    "Thermal stops pause watches instead of discarding them",
+                    "Watches with time left are paused during a thermal stop and resume automatically once the phone cools down; also includes the frozen-card false alarm fix (#138), optional args for MCP vscreen_keep, collect first-row fix, and <screen-data> fencing in text notes."),
+            ),
+        ),
+        Release(
             versionCode = 110,
             versionName = "2.1.0-beta1",
             items = listOf(
