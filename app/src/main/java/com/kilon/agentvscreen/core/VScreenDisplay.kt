@@ -528,7 +528,7 @@ class VScreenDisplay private constructor(
         }, h)
     }
 
-    /** Pump thread only: copy [img]'s raw RGBA plane into the reused pump-local [scratch] bitmap. */
+    /** Pump thread only: copy [img]'s raw RGBA/RGBX plane into the reused pump-local [scratch] bitmap. */
     private fun copyToScratch(img: android.media.Image): Bitmap {
         val plane = img.planes[0]
         val rowPx = plane.rowStride / plane.pixelStride
@@ -542,8 +542,49 @@ class VScreenDisplay private constructor(
         buf.rewind()
         sc.copyPixelsFromBuffer(buf)
         buf.rewind()
+        if (shouldForceOpaque(img.format, rawHwFormat(img))) sc.setHasAlpha(false)
+        else sc.setHasAlpha(true)
         return sc
     }
+
+    /** Latest raw ImageReader probe recorded at conversion time (read by `vscreen diag` without touching pixels again). */
+    internal data class FrameProbe(
+        val version: Long,
+        val imgFormat: Int,
+        val hwFormat: Int,
+        val pixelStride: Int,
+        val rowStride: Int,
+        val width: Int,
+        val height: Int,
+        val preCopied: Boolean,
+        val rawCenterHex: String,
+        val rawMinAlpha: Int,
+        val rawMaxAlpha: Int,
+        val rawMinLum: Int,
+        val rawMaxLum: Int,
+        val rawUniform: Boolean,
+        val exactCenterHex: String,
+        val exactUniform: Boolean,
+        val hostPane: String,
+        val hostSecure: Boolean,
+        val hostHideOverlays: Boolean,
+        val previewLongSide: Int,
+    ) {
+        fun line(): String =
+            "v=$version fmt=${formatName(imgFormat)}(hw=${formatName(hwFormat)}) ${width}x$height ps=$pixelStride rs=$rowStride " +
+                "preCopied=$preCopied raw_mid=$rawCenterHex raw_a=$rawMinAlpha..$rawMaxAlpha raw_lum=$rawMinLum..$rawMaxLum raw_flat=$rawUniform " +
+                "exact_mid=$exactCenterHex exact_flat=$exactUniform host=$hostPane(S=${if (hostSecure) 1 else 0},H=${if (hostHideOverlays) 1 else 0}) " +
+                "preview_px=$previewLongSide"
+    }
+
+    @Volatile internal var lastProbe: FrameProbe? = null
+        private set
+    @Volatile private var wasRawFlat: Boolean = false
+    @Volatile private var wasExactFlat: Boolean = false
+    @Volatile private var formatMismatchCount: Long = 0L
+
+    private fun rawHwFormat(img: android.media.Image): Int =
+        if (android.os.Build.VERSION.SDK_INT >= 28) runCatching { img.hardwareBuffer?.use { it.format } ?: -1 }.getOrDefault(-1) else -1
 
     /** Convert [img] into the shared bitmap and close it. Pump thread only. */
     private fun convert(img: android.media.Image, capturedAt: Long, preCopied: Bitmap? = null) {
@@ -551,16 +592,29 @@ class VScreenDisplay private constructor(
             if (released) return
             throttle.onConvert(SystemClock.elapsedRealtime(), capturedAt)
             val plane = img.planes[0]
+            val imgFmt = img.format
+            val hwFmt = rawHwFormat(img)
+            val forceOpaque = shouldForceOpaque(imgFmt, hwFmt)
+            if (imgFmt != PixelFormat.RGBA_8888 || (hwFmt > 0 && hwFmt != android.hardware.HardwareBuffer.RGBA_8888)) {
+                val n = ++formatMismatchCount
+                if (n <= 5L || n % 50L == 0L) {
+                    AppLogger.warning(TAG, "unexpected image format on display $displayId (#$n): img=${formatName(imgFmt)} hw=${formatName(hwFmt)} ps=${plane.pixelStride} rs=${plane.rowStride} ${img.width}x${img.height}")
+                }
+            }
+            val rawSample = runCatching {
+                sampleRawPlane(plane.buffer, img.width, img.height, plane.rowStride, plane.pixelStride)
+            }.getOrNull()
             val rowPx = plane.rowStride / plane.pixelStride
             val turn = bufferTurn
-            val exact: Bitmap = if (rowPx == img.width && turn == 0 && preCopied == null) {
+            val usedPreCopied = preCopied != null && !preCopied.isRecycled
+            val exactRaw: Bitmap = if (rowPx == img.width && turn == 0 && !usedPreCopied) {
                 Bitmap.createBitmap(img.width, img.height, Bitmap.Config.ARGB_8888).also {
                     val buf = plane.buffer
                     buf.rewind()
                     it.copyPixelsFromBuffer(buf)
                 }
             } else {
-                val src = if (preCopied != null && !preCopied.isRecycled) preCopied else copyToScratch(img)
+                val src = if (usedPreCopied) preCopied!! else copyToScratch(img)
                 if (turn == 0) {
                     Bitmap.createBitmap(src, 0, 0, img.width, img.height)
                 } else {
@@ -568,15 +622,54 @@ class VScreenDisplay private constructor(
                     Bitmap.createBitmap(src, 0, 0, img.width, img.height, m, false)
                 }
             }
+            val exact: Bitmap = if (forceOpaque) forceBitmapOpaque(exactRaw).also { if (it !== exactRaw) exactRaw.recycle() } else exactRaw
             // The old bitmap is NOT recycled: a preview frame may still be
             // drawing it. Letting the GC reclaim it is the safe choice.
+            val newVer: Long
             synchronized(frameLock) {
                 if (released) return
                 latestRaw = exact
                 latestTurn = turn
                 fullConversions++
                 latestCaptureMs = capturedAt
-                _frameVersion.value = _frameVersion.value + 1
+                newVer = _frameVersion.value + 1
+                _frameVersion.value = newVer
+            }
+            if (rawSample != null) {
+                val exactFlat = VScreenActivity.uniform(exact)
+                val exactMid = runCatching {
+                    String.format(java.util.Locale.ROOT, "#%08X", exact.getPixel(exact.width / 2, exact.height / 2))
+                }.getOrDefault("?")
+                val probe = FrameProbe(
+                    version = newVer,
+                    imgFormat = imgFmt,
+                    hwFormat = hwFmt,
+                    pixelStride = plane.pixelStride,
+                    rowStride = plane.rowStride,
+                    width = img.width,
+                    height = img.height,
+                    preCopied = usedPreCopied,
+                    rawCenterHex = rawSample.centerHex,
+                    rawMinAlpha = rawSample.minAlpha,
+                    rawMaxAlpha = rawSample.maxAlpha,
+                    rawMinLum = rawSample.minLum,
+                    rawMaxLum = rawSample.maxLum,
+                    rawUniform = rawSample.uniform,
+                    exactCenterHex = exactMid,
+                    exactUniform = exactFlat,
+                    hostPane = com.kilon.agentvscreen.ui.Surface.page.value?.name ?: "NONE",
+                    hostSecure = com.kilon.agentvscreen.ui.Surface.hostSecureWindow,
+                    hostHideOverlays = com.kilon.agentvscreen.ui.Surface.hostHideOverlays,
+                    previewLongSide = previewLongSide,
+                )
+                lastProbe = probe
+                // Event-driven logging ONLY on flat-state transitions or raw/exact disagreement (zero per-frame spam).
+                val rawVsExactMismatch = rawSample.uniform != exactFlat
+                if (rawSample.uniform != wasRawFlat || exactFlat != wasExactFlat || rawVsExactMismatch) {
+                    wasRawFlat = rawSample.uniform
+                    wasExactFlat = exactFlat
+                    AppLogger.info(TAG, "frame probe transition on display $displayId: ${probe.line()}")
+                }
             }
             synchronized(frameSignal) { frameSignal.notifyAll() }
         } catch (t: Throwable) {
@@ -625,7 +718,9 @@ class VScreenDisplay private constructor(
 
     @Synchronized internal fun frameWork(): String =
         "${physWidth}x$physHeight, source_latest_ms=${lastFrameAtMs.takeIf { it != 0L }?.let { SystemClock.elapsedRealtime() - it } ?: -1}, " +
-            "full_conversions=$fullConversions, preview_frames=${_previewVersion.value}, viewers=${viewers.size}"
+            "full_conversions=$fullConversions, preview_frames=${_previewVersion.value}, viewers=${viewers.size}, preview_px=$previewLongSide" +
+            (if (formatMismatchCount > 0L) ", fmt_mismatch=$formatMismatchCount" else "") +
+            (lastProbe?.let { ", probe=[${it.line()}]" } ?: "")
 
     @Synchronized fun setPreview(viewer: Any, intervalMs: Long, longSidePx: Int) {
         if (released) return
@@ -1002,6 +1097,95 @@ class VScreenDisplay private constructor(
 
         /** 2.0.0-beta5 (5.7 #1): minimum preview & full-frame refresh cadence during colorFastMode (500ms). */
         const val COLOR_FAST_INTERVAL_MS = 500L
+
+        internal data class RawPlaneSample(
+            val centerHex: String,
+            val minAlpha: Int,
+            val maxAlpha: Int,
+            val minLum: Int,
+            val maxLum: Int,
+            val uniform: Boolean,
+        )
+
+        /**
+         * API 37 (Android 17) allows ImageReader to deliver buffers whose format differs from RGBA_8888 (e.g.
+         * RGBX_8888, where the 4th byte is undefined/0x00). Force opaque alpha only when the reported format has no
+         * alpha channel; never mask RGBA_8888 transparency blindly.
+         */
+        internal fun shouldForceOpaque(imgFormat: Int, hwFormat: Int): Boolean {
+            if (imgFormat == PixelFormat.RGBX_8888) return true
+            if (android.os.Build.VERSION.SDK_INT >= 28 && hwFormat == android.hardware.HardwareBuffer.RGBX_8888) return true
+            return false
+        }
+
+        internal fun formatName(fmt: Int): String = when (fmt) {
+            -1 -> "none"
+            PixelFormat.RGBA_8888 -> "RGBA_8888"
+            PixelFormat.RGBX_8888 -> "RGBX_8888"
+            PixelFormat.RGB_888 -> "RGB_888"
+            PixelFormat.RGB_565 -> "RGB_565"
+            0x2B -> "RGBA_1010102"
+            else -> "0x${fmt.toString(16)}"
+        }
+
+        /** Ensure an ARGB_8888 Bitmap backed by an RGBX_8888 plane has alpha 0xFF so white-canvas draws stay visible. */
+        internal fun forceBitmapOpaque(bmp: Bitmap): Bitmap {
+            val out = if (bmp.isMutable) bmp else bmp.copy(Bitmap.Config.ARGB_8888, true)
+            val w = out.width; val h = out.height
+            if (w <= 0 || h <= 0) return out
+            val row = IntArray(w)
+            for (y in 0 until h) {
+                out.getPixels(row, 0, w, 0, y, w, 1)
+                for (x in 0 until w) row[x] = row[x] or (0xFF shl 24)
+                out.setPixels(row, 0, w, 0, y, w, 1)
+            }
+            out.setHasAlpha(false)
+            return out
+        }
+
+        /**
+         * Pure read-only 5x5 probe directly on [buf] (without mutating buffer position/limit).
+         * Reports exact raw RGBA bytes (R,G,B,A) at center plus min/max alpha and luminance across the frame.
+         */
+        internal fun sampleRawPlane(
+            buf: java.nio.ByteBuffer,
+            width: Int,
+            height: Int,
+            rowStride: Int,
+            pixelStride: Int,
+        ): RawPlaneSample? {
+            if (width < 4 || height < 4 || pixelStride < 3 || rowStride < width * pixelStride) return null
+            val lim = buf.limit()
+            fun readRgba(px: Int, py: Int): IntArray? {
+                val off = py * rowStride + px * pixelStride
+                if (off < 0 || off + 2 >= lim) return null
+                val r = buf.get(off).toInt() and 0xFF
+                val g = buf.get(off + 1).toInt() and 0xFF
+                val b = buf.get(off + 2).toInt() and 0xFF
+                val a = if (pixelStride >= 4 && off + 3 < lim) (buf.get(off + 3).toInt() and 0xFF) else 0xFF
+                return intArrayOf(r, g, b, a)
+            }
+            val mid = readRgba(width / 2, height / 2) ?: return null
+            val midHex = String.format(java.util.Locale.ROOT, "rgba(%02X,%02X,%02X,%02X)", mid[0], mid[1], mid[2], mid[3])
+            var minA = 255; var maxA = 0
+            var minL = 255; var maxL = 0
+            var count = 0
+            for (j in 0 until 5) {
+                val py = (height - 1) * j / 4
+                for (i in 0 until 5) {
+                    val px = (width - 1) * i / 4
+                    val c = readRgba(px, py) ?: continue
+                    val l = (c[0] * 3 + c[1] * 6 + c[2]) / 10
+                    if (c[3] < minA) minA = c[3]
+                    if (c[3] > maxA) maxA = c[3]
+                    if (l < minL) minL = l
+                    if (l > maxL) maxL = l
+                    count++
+                }
+            }
+            if (count == 0) return null
+            return RawPlaneSample(midHex, minA, maxA, minL, maxL, (maxL - minL) <= 12 && (maxA - minA) <= 12)
+        }
 
         /** Pure check for whether a preview + full-frame conversion is due during [colorFastMode]. */
         internal fun colorFastFrameDue(

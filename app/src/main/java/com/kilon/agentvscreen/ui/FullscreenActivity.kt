@@ -265,14 +265,18 @@ class FullscreenActivity : PageActivity() {
         DisposableEffect(fieldAsk != null || querySheetOpen) {
             if (fieldAsk != null || querySheetOpen) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
+                val hide = Build.VERSION.SDK_INT >= 31
+                if (hide) window.setHideOverlayWindows(true)
+                Surface.reportProtection(secure = true, hideOverlays = hide)
             } else {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(false)
+                Surface.reportProtection(secure = false, hideOverlays = false)
             }
             onDispose {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(false)
+                Surface.reportProtection(secure = false, hideOverlays = false)
             }
         }
         if (fieldAsk != null) FieldSelectionRead(fieldMark, session, s.generation) { current ->
@@ -387,12 +391,15 @@ class FullscreenActivity : PageActivity() {
                                             }
                                         }
                                         if (ev == null) continue
-                                        val ch = ev.changes.firstOrNull() ?: break
+                                        // Track the original down pointer and check isConsumed BEFORE calling consume():
+                                        // Compose UI 1.12 turns Android ACTION_CANCEL into a pre-consumed pressed=false change.
+                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                        val cancelledByCompose = !ch.pressed && ch.isConsumed
                                         end = ch.position
                                         if (live && ch.pressed) map(end, size.width.toFloat(), size.height.toFloat())?.let { com.kilon.agentvscreen.core.UserTouch.move(it.first, it.second) }
                                         if (hypot(end.x - down.position.x, end.y - down.position.y) > viewConfiguration.touchSlop) { moved = true; hold = 0f }
-                                        if (takenOver) ch.consume()
-                                        if (!ch.pressed) { ended = true; break }
+                                        if (takenOver && !cancelledByCompose) ch.consume()
+                                        if (!ch.pressed) { ended = !cancelledByCompose; break }
                                     }
                                 } finally {
                                     hold = 0f

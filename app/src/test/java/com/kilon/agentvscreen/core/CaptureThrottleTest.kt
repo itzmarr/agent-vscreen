@@ -84,4 +84,44 @@ class CaptureThrottleTest {
         c.request()
         assertEquals(0L, c.delayMs(200, idle))
     }
+
+    @Test fun rawPlaneProbeDistinguishesOpaqueWhiteFromTransparentBlackAndRealContent() {
+        // 1) Pure transparent black (0x00,0x00,0x00,0x00) — draws white on white canvas, must report alpha=0..0.
+        val zero = java.nio.ByteBuffer.allocate(8 * 8 * 4)
+        val sZero = VScreenDisplay.sampleRawPlane(zero, 8, 8, 8 * 4, 4)!!
+        assertEquals("rgba(00,00,00,00)", sZero.centerHex)
+        assertEquals(0, sZero.minAlpha)
+        assertEquals(0, sZero.maxAlpha)
+        assertTrue(sZero.uniform)
+
+        // 2) Opaque white (0xFF,0xFF,0xFF,0xFF) — alpha=255..255, lum=255..255.
+        val white = java.nio.ByteBuffer.allocate(8 * 8 * 4).apply {
+            repeat(8 * 8 * 4) { put(0xFF.toByte()) }
+            rewind()
+        }
+        val sWhite = VScreenDisplay.sampleRawPlane(white, 8, 8, 8 * 4, 4)!!
+        assertEquals("rgba(FF,FF,FF,FF)", sWhite.centerHex)
+        assertEquals(255, sWhite.minAlpha)
+        assertEquals(255, sWhite.maxLum)
+        assertTrue(sWhite.uniform)
+
+        // 3) RGBX-like real content with alpha=0x00 (e.g. API 37 RGBX_8888): luminance varies, alpha is 0.
+        val rgbx = java.nio.ByteBuffer.allocate(8 * 8 * 4)
+        for (y in 0 until 8) for (x in 0 until 8) {
+            val v = if (x < 4) 20 else 220
+            rgbx.put(v.toByte()); rgbx.put(v.toByte()); rgbx.put(v.toByte()); rgbx.put(0.toByte())
+        }
+        rgbx.rewind()
+        val sRgbx = VScreenDisplay.sampleRawPlane(rgbx, 8, 8, 8 * 4, 4)!!
+        assertEquals(0, sRgbx.minAlpha)
+        assertEquals(0, sRgbx.maxAlpha)
+        assertFalse(sRgbx.uniform)
+        assertEquals(20, sRgbx.minLum)
+        assertEquals(220, sRgbx.maxLum)
+        // Must not mutate buffer position.
+        assertEquals(0, rgbx.position())
+
+        assertTrue(VScreenDisplay.shouldForceOpaque(android.graphics.PixelFormat.RGBX_8888, -1))
+        assertFalse(VScreenDisplay.shouldForceOpaque(android.graphics.PixelFormat.RGBA_8888, -1))
+    }
 }

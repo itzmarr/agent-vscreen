@@ -1247,7 +1247,7 @@ private fun PictureLayer(owner: String, k: Float, picture: (@Composable (String)
                         val ev = awaitPointerEvent()
                         val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                         if (!ch.pressed) {
-                            if (!Overlay.frameClaimed) { val p = screen(ch.position); com.kilon.agentvscreen.core.UserTouch.up(p?.first ?: -1, p?.second ?: -1); ended = true }
+                            if (!Overlay.frameClaimed && !ch.isConsumed) { val p = screen(ch.position); com.kilon.agentvscreen.core.UserTouch.up(p?.first ?: -1, p?.second ?: -1); ended = true }
                             break
                         }
                         screen(ch.position)?.let { com.kilon.agentvscreen.core.UserTouch.move(it.first, it.second) }
