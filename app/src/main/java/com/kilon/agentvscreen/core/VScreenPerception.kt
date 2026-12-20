@@ -458,7 +458,9 @@ object VScreenPerception {
             val now = SystemClock.elapsedRealtime()
             if (now - pkgAt > 5_000L || pkg == null) { pkg = VScreenShell.topPackage(d.displayId); pkgAt = now }
             if (!w.running || d.released) break
-            VScreenRecorder.offer(d, fv.first, fv.second, pkg)
+            if (!d.isAllZeroVersion(fv.second) && !ManualScreen.isManual(BackgroundOperation.state.value.ownerSessionId)) {
+                VScreenRecorder.offer(d, fv.first, fv.second, pkg)
+            }
             if (fv.second != lastVersion) {
                 changedSinceOcr = fv.second != w.readingVersion; lastVersion = fv.second
                 // 1.3: what changed since the last frame, cell by cell, for the moving-area track.

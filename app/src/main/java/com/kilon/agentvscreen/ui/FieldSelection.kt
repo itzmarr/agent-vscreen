@@ -145,13 +145,13 @@ internal class FieldMarkState {
 
 @Composable
 internal fun FieldSelectionRead(state: FieldMarkState, session: String, generation: Long,
-                                onlyActivity: String? = null, confirm: (FieldMatch) -> Unit) {
+                                onlyActivity: String? = null, captureReady: Boolean = true, confirm: (FieldMatch) -> Unit) {
     val ctx = LocalContext.current.applicationContext
     val handler = remember(ctx) { VScreenOffloadHandler(ctx) }
     val callback by rememberUpdatedState(confirm)
     val read = state.pending
-    LaunchedEffect(state, read, session, generation, onlyActivity) {
-        if (read == null) return@LaunchedEffect
+    LaunchedEffect(state, read, session, generation, onlyActivity, captureReady) {
+        if (read == null || !captureReady) return@LaunchedEffect
         val observed = try {
             withContext(Dispatchers.IO) {
                 val fresh = handler.captureField(session, generation, onlyActivity?.substringBefore('/'))

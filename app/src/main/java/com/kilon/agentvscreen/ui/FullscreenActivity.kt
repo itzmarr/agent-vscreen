@@ -5,15 +5,17 @@ import androidx.compose.foundation.layout.offset
 import com.kilon.agentvscreen.steps
 import com.kilon.agentvscreen.tr
 
-import android.os.Build
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material3.CircularProgressIndicator
 import com.kilon.agentvscreen.core.Control
@@ -89,9 +91,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,8 +153,26 @@ class FullscreenActivity : PageActivity() {
     }
     /** 1.4.0-beta12: opened from the floating window's 说一句: the card opens with its box. */
     private val sayNow = mutableStateOf(false)
+    private val obscuredGuard = ObscuredTouchGuard()
+    @Volatile private var guardObscuredTouches = false
     override fun onStart() { super.onStart(); Surface.report(pane.value) }
-    override fun onStop() { Surface.report(null); super.onStop() }
+    override fun onStop() { obscuredGuard.reset(); Surface.report(null); super.onStop() }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (!guardObscuredTouches) {
+            obscuredGuard.reset()
+            return super.dispatchTouchEvent(ev)
+        }
+        return when (obscuredGuard.evaluate(ev.actionMasked, ObscuredTouchGuard.isObscured(ev))) {
+            ObscuredTouchGuard.Decision.ALLOW -> super.dispatchTouchEvent(ev)
+            ObscuredTouchGuard.Decision.REJECT -> true
+            ObscuredTouchGuard.Decision.CANCEL_AND_REJECT -> {
+                val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                try { super.dispatchTouchEvent(cancel) } finally { cancel.recycle() }
+                true
+            }
+        }
+    }
 
     /** System bars: shown while saving or holding the screen (so the system's own edge gestures stay the system's). */
     private fun bars(hidden: Boolean) = WindowInsetsControllerCompat(window, window.decorView).run {
@@ -194,19 +216,37 @@ class FullscreenActivity : PageActivity() {
                 }
                 val takenOver = s.takeoverSessionId != null
                 LaunchedEffect(p, takenOver) { bars(p == Pane.LIVE && !takenOver) }
+                var liveDemand by remember { mutableStateOf(ProtectionDemand.LIVE_OPEN) }
+                var reviewDemand by remember { mutableStateOf(ProtectionDemand.LIVE_OPEN) }
+                val activeDemand = when {
+                    p == Pane.REVIEW -> reviewDemand
+                    session != null -> liveDemand
+                    else -> ProtectionDemand.LIVE_OPEN
+                }
+                val protection = rememberWindowProtection(window, activeDemand) { phase ->
+                    guardObscuredTouches = phase.guardObscuredTouches
+                }
                 when {
                     p == Pane.REVIEW -> when (val l = lesson) {
                         is com.kilon.agentvscreen.cmd.Lesson.Review -> Box(Modifier.fillMaxSize().backdrop()) {
-                            ReviewPane(l.result, l.screenGone || !screenUp, onLeave = { back() }, onAgain = {
-                                if (Teach.again()) { pane.value = Pane.LIVE; Surface.report(Pane.LIVE) }
-                                else toast(tr(S.fullscreen_activity_background_screen_closed_cannot_record))
-                            })
+                            ReviewPane(
+                                r = l.result,
+                                screenGone = l.screenGone || !screenUp,
+                                protection = protection,
+                                onProtectionDemand = { reviewDemand = it },
+                                onLeave = { back() },
+                                onAgain = {
+                                    if (Teach.again()) { pane.value = Pane.LIVE; Surface.report(Pane.LIVE) }
+                                    else toast(tr(S.fullscreen_activity_background_screen_closed_cannot_record))
+                                },
+                            )
                         }
                         else -> Box(Modifier.fillMaxSize().backdrop(), contentAlignment = Alignment.Center) {
+                            LaunchedEffect(Unit) { reviewDemand = ProtectionDemand.LIVE_OPEN }
                             Text(tr(S.fullscreen_activity_writing_down_the_steps), fontSize = 15.sp)
                         }
                     }
-                    session != null -> FullScreen(session)
+                    session != null -> FullScreen(session, protection) { liveDemand = it }
                 }
             }
         }
@@ -215,7 +255,11 @@ class FullscreenActivity : PageActivity() {
     private fun toast(msg: String) = runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
 
     @Composable
-    private fun FullScreen(session: String) {
+    private fun FullScreen(
+        session: String,
+        protection: WindowProtectionHandle,
+        onProtectionDemand: (ProtectionDemand) -> Unit,
+    ) {
         val s by BackgroundOperation.state.collectAsState()
         val mode = modeOf(s)
         val takenOver = mode == Mode.TAKEOVER
@@ -261,25 +305,36 @@ class FullscreenActivity : PageActivity() {
             FieldMarkState().apply { if (fieldAsk != null) reset(fieldAsk.id) }
         }
         val fieldSelecting = fieldAsk != null && !fieldMark.finding
-        // Keep FLAG_SECURE and hide non-system overlays while picking a field or running/reviewing queries on this screen.
-        DisposableEffect(fieldAsk != null || querySheetOpen) {
-            if (fieldAsk != null || querySheetOpen) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                val hide = Build.VERSION.SDK_INT >= 31
-                if (hide) window.setHideOverlayWindows(true)
-                Surface.reportProtection(secure = true, hideOverlays = hide)
+        var queryCaptureBusy by remember(session, s.generation) { mutableStateOf(false) }
+        var queryBackdrop by remember(session, s.generation) { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(querySheetOpen, session, s.generation) {
+            if (querySheetOpen) {
+                queryBackdrop = BackgroundOperation.previewDisplayFor(session)
+                    ?.takeIf { !it.latestAllZero }
+                    ?.latestFrame()
+                    ?.takeIf { !it.isRecycled }
             } else {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(false)
-                Surface.reportProtection(secure = false, hideOverlays = false)
-            }
-            onDispose {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(false)
-                Surface.reportProtection(secure = false, hideOverlays = false)
+                queryCaptureBusy = false
+                queryBackdrop = null
             }
         }
-        if (fieldAsk != null) FieldSelectionRead(fieldMark, session, s.generation) { current ->
+        val demand = when {
+            querySheetOpen -> if (queryCaptureBusy) ProtectionDemand.CAPTURE_NEUTRAL else ProtectionDemand.REVIEW_SECURE
+            fieldAsk != null -> when {
+                fieldMark.finding -> ProtectionDemand.LIVE_OPEN
+                fieldMark.loading -> ProtectionDemand.CAPTURE_NEUTRAL
+                else -> ProtectionDemand.REVIEW_SECURE
+            }
+            else -> ProtectionDemand.LIVE_OPEN
+        }
+        LaunchedEffect(demand) { onProtectionDemand(demand) }
+        DisposableEffect(Unit) { onDispose { onProtectionDemand(ProtectionDemand.LIVE_OPEN) } }
+        if (fieldAsk != null) FieldSelectionRead(
+            state = fieldMark,
+            session = session,
+            generation = s.generation,
+            captureReady = protection.phase.captureReady,
+        ) { current ->
             if (fieldAsk.live) {
                 UserAsk.answerField(this@FullscreenActivity, fieldAsk.id, current)
                 if (fieldAsk.live) fieldMark.problem = tr(S.field_changed)
@@ -412,11 +467,28 @@ class FullscreenActivity : PageActivity() {
                                 } else if (!held && !moved) hintAt = SystemClock.uptimeMillis()
                             }
                         }) {
-                        VScreenLiveFrame(session, Modifier.fillMaxSize())
-                        if (fieldSelecting) FieldSelectionFrame(fieldMark, Modifier.fillMaxSize())
-                        if (fieldSelecting && fieldMark.loading) {
-                            Box(Modifier.fillMaxSize().background(Color(0x6607080D)), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = Palette.asking)
+                        if (protection.phase.showLivePreview && demand == ProtectionDemand.LIVE_OPEN) {
+                            VScreenLiveFrame(session, Modifier.fillMaxSize())
+                        } else if (fieldSelecting && protection.phase.showSensitiveContent) {
+                            if (fieldMark.capture != null) {
+                                FieldSelectionFrame(fieldMark, Modifier.fillMaxSize())
+                            } else {
+                                Box(Modifier.fillMaxSize().background(Color(0xFF07080D)))
+                            }
+                        } else if (querySheetOpen && protection.phase.showSensitiveContent) {
+                            val snap = queryBackdrop?.takeIf { !it.isRecycled }
+                            if (snap != null) {
+                                Image(snap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                            } else {
+                                Box(Modifier.fillMaxSize().background(Color(0xFF07080D)))
+                            }
+                        } else {
+                            // Opaque neutral dark veil during HIDING_FOR_CAPTURE / NEUTRAL_CAPTURE / SECURING_FOR_REVIEW:
+                            // zero sensitive pixels visible while FLAG_SECURE is being cleared or committed.
+                            Box(Modifier.fillMaxSize().background(Color(0xFF07080D)), contentAlignment = Alignment.Center) {
+                                if (fieldMark.loading || queryCaptureBusy || protection.phase == ProtectionPhase.SECURING_FOR_REVIEW) {
+                                    CircularProgressIndicator(color = Palette.asking)
+                                }
                             }
                         }
                         if (marking) Canvas(Modifier.fillMaxSize()) {
@@ -480,7 +552,7 @@ class FullscreenActivity : PageActivity() {
 
             // 1.3.0-beta14: what the agent asked to be shown, in full, while the user shows it.
             if (showCard && !querySheetOpen && !BriefPlace.ball && !BriefPlace.bottom) RequestCard(req, session, recording, prepId != null && !recording, teachN ?: 0, paused, takenOver, mark, ::markReply,
-                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp), onFold = { BriefPlace.ball = true }, onMove = { BriefPlace.bottom = true }, atBottom = false, startSaying = sayNow.value, fieldMark = fieldMark)
+                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp), onFold = { BriefPlace.ball = true }, onMove = { BriefPlace.bottom = true }, atBottom = false, startSaying = sayNow.value, fieldMark = fieldMark, fieldRevealProtected = protection.phase.showSensitiveContent)
             }
 
             // 1.4.0-beta7 (rainbow: the card over the page could not be moved; earlier versions folded it into a button
@@ -511,11 +583,14 @@ class FullscreenActivity : PageActivity() {
                         generation = s.generation,
                         initialQueryId = openQueryId,
                         startPrivate = queriesNow,
+                        protection = protection,
+                        onCaptureBusyChanged = { queryCaptureBusy = it },
+                        onSnapshotUpdated = { queryBackdrop = it },
                         onClose = { localQuery = false; privateQueriesOpen.value = false; queryIdOpen.value = null },
                     )
                 }
                 if (showCard && !querySheetOpen && !BriefPlace.ball && BriefPlace.bottom) RequestCard(req, session, recording, prepId != null && !recording, teachN ?: 0, paused, takenOver, mark, ::markReply,
-                    onFold = { BriefPlace.ball = true }, onMove = { BriefPlace.bottom = false }, atBottom = true, startSaying = sayNow.value, fieldMark = fieldMark)
+                    onFold = { BriefPlace.ball = true }, onMove = { BriefPlace.bottom = false }, atBottom = true, startSaying = sayNow.value, fieldMark = fieldMark, fieldRevealProtected = protection.phase.showSensitiveContent)
                 if (typing && !hideControls) {
                     // 1.4.0-beta13 (rainbow): no box of ours: the keyboard button brings up the user's own keyboard,
                     // connected to an invisible editor that writes what the keyboard commits into the screen's focused

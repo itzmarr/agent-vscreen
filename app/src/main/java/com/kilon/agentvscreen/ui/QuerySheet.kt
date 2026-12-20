@@ -79,8 +79,10 @@ import com.kilon.agentvscreen.core.BackgroundOperation
 import com.kilon.agentvscreen.core.VScreenShell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Both entry points must check the live display, not the last app recorded by the UI. */
 internal suspend fun openQueryScreen(ctx: Context, targetPkg: String, queryId: String? = null): Result<Unit> {
@@ -135,6 +137,9 @@ internal fun FullscreenQuerySheet(
     generation: Long,
     initialQueryId: String?,
     startPrivate: Boolean,
+    protection: WindowProtectionHandle,
+    onCaptureBusyChanged: (Boolean) -> Unit,
+    onSnapshotUpdated: (android.graphics.Bitmap?) -> Unit,
     onClose: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -175,6 +180,17 @@ internal fun FullscreenQuerySheet(
 
     fun foreground() = resumed.get() && focused.get() && primary.get() && keyguard?.isDeviceLocked == false
     fun privateReady() = foreground() && BackgroundOperation.manualQueryReady(BackgroundOperation.state.value, generation, Control.epoch, held = true)
+    fun captureBackdrop() {
+        val frame = BackgroundOperation.previewDisplayFor(ManualScreen.SESSION)
+            ?.takeIf { !it.latestAllZero }
+            ?.latestFrame()
+            ?.takeIf { !it.isRecycled }
+        if (frame != null) onSnapshotUpdated(frame)
+    }
+
+    val captureBusy = launch != null || privateCancel != null || editing
+    LaunchedEffect(captureBusy) { onCaptureBusyChanged(captureBusy) }
+    DisposableEffect(Unit) { onDispose { onCaptureBusyChanged(false) } }
 
     DisposableEffect(view, life) {
         val beforeFilter = view.filterTouchesWhenObscured
@@ -229,9 +245,12 @@ internal fun FullscreenQuerySheet(
     LaunchedEffect(launch) {
         val go = launch ?: return@LaunchedEffect
         try {
+            val ready = withTimeoutOrNull(2_000L) { protection.neutralCaptureReady.first { it } } == true
+            if (!ready || go.cancel.get() || !resumed.get()) return@LaunchedEffect
             val result = withContext(NonCancellable + Dispatchers.IO) {
                 runLocalQuery(ctx, go.item, go.option, generation, go.epoch) { go.cancel.get() || !resumed.get() }
             }
+            captureBackdrop()
             val key = QueryResultKey(go.item.id, go.item.serial, go.option, generation)
             outcomes[key] = result
             (result as? QueryRun.Read)?.let { readings[key] = it.value }
@@ -241,7 +260,13 @@ internal fun FullscreenQuerySheet(
     fun <T> updateQuery(action: () -> T, done: (T) -> Unit) {
         editing = true; problem = null
         scope.launch {
-            try { done(withContext(Dispatchers.IO) { action() }) }
+            try {
+                val ready = withTimeoutOrNull(2_000L) { protection.neutralCaptureReady.first { it } } == true
+                if (!ready) { problem = tr(S.field_unavailable); return@launch }
+                val res = withContext(Dispatchers.IO) { action() }
+                captureBackdrop()
+                done(res)
+            }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { problem = querySaveProblem(e) }
             finally { editing = false }
@@ -271,6 +296,11 @@ internal fun FullscreenQuerySheet(
         privateCancel = stop
         scope.launch {
             try {
+                val ready = withTimeoutOrNull(2_000L) { protection.neutralCaptureReady.first { it } } == true
+                if (!ready || stop.get() || !privateReady()) {
+                    if (!stop.get()) privateErr = true
+                    return@launch
+                }
                 val ok = withContext(NonCancellable + Dispatchers.IO) {
                     if (!privateReady() || ep != Control.epoch || stop.get()) return@withContext false
                     val plan = b.begin(id) ?: return@withContext false
@@ -285,6 +315,7 @@ internal fun FullscreenQuerySheet(
                     }
                     true
                 }
+                captureBackdrop()
                 if (!ok) privateErr = true
                 refreshPrivate()
             } catch (e: CancellationException) { throw e }
@@ -305,12 +336,15 @@ internal fun FullscreenQuerySheet(
             .border(1.dp, Glass.darkEdge, shape).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Header row: title / tab switch + close.
+        // Header row: title / tab switch + close. Never reveal query details or Run/Share while not in PROTECTED_REVIEW.
+        val revealProtected = protection.phase.showSensitiveContent && !captureBusy
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val stop = launch?.cancel ?: privateCancel
             if (stop != null) {
                 Text(tr(S.local_query_running), color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 GlassPill(tr(S.automation_cancel), primary = false) { stop.set(true) }
+            } else if (!revealProtected) {
+                Text(tr(if (editing) S.local_query_running else S.live_frame_loading), color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
             } else {
                 GlassPill(tr(S.local_query_title), primary = !tabPrivate) { if (!privateBusy) tabPrivate = false }
                 if (pendingPrivate.isNotEmpty() || startPrivate || tabPrivate) {
@@ -325,6 +359,7 @@ internal fun FullscreenQuerySheet(
                 Icon(Icons.Filled.Close, tr(if (stop != null) S.automation_cancel else S.ask_activity_close), tint = Color.White, modifier = Modifier.size(16.dp))
             }
         }
+        if (!revealProtected) return@Column
 
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (tabPrivate) {

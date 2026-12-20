@@ -124,4 +124,34 @@ class CaptureThrottleTest {
         assertTrue(VScreenDisplay.shouldForceOpaque(android.graphics.PixelFormat.RGBX_8888, -1))
         assertFalse(VScreenDisplay.shouldForceOpaque(android.graphics.PixelFormat.RGBA_8888, -1))
     }
+
+    @Test fun allZeroRgbaCheckIgnoresRowPaddingAndNeverFlagsOpaqueBlackOrSingleNonZeroPixel() {
+        val w = 16
+        val h = 16
+        val stride = 20 * 4 // 4 padding pixels per row
+
+        // 1) All active pixels 0x00000000, non-zero row-stride padding -> true.
+        val zeroWithPad = java.nio.ByteBuffer.allocate(h * stride)
+        for (y in 0 until h) {
+            for (x in w until 20) {
+                val off = y * stride + x * 4
+                zeroWithPad.put(off, 0xFF.toByte())
+                zeroWithPad.put(off + 3, 0xFF.toByte())
+            }
+        }
+        assertTrue(VScreenDisplay.isAllZeroRgba(zeroWithPad, w, h, stride, 4))
+        assertEquals(0, zeroWithPad.position())
+
+        // 2) Solid opaque black (0, 0, 0, 255) -> false (must never reject genuine black screens).
+        val opaqueBlack = java.nio.ByteBuffer.allocate(h * stride)
+        for (y in 0 until h) for (x in 0 until w) {
+            opaqueBlack.put(y * stride + x * 4 + 3, 0xFF.toByte())
+        }
+        assertFalse(VScreenDisplay.isAllZeroRgba(opaqueBlack, w, h, stride, 4))
+
+        // 3) Single non-zero active pixel strictly off the 5x5 probe grid -> false.
+        val onePixel = java.nio.ByteBuffer.allocate(h * stride)
+        onePixel.put(5 * stride + 6 * 4 + 1, 1.toByte())
+        assertFalse(VScreenDisplay.isAllZeroRgba(onePixel, w, h, stride, 4))
+    }
 }

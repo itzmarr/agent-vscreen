@@ -89,7 +89,7 @@ internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, p
                          mark: MarkState, send: (() -> JSONObject?), modifier: Modifier = Modifier,
                          /** 1.4.0-beta7: fold into a ball the user can drag aside / move the card to the other edge (lost when the pages merged). */
                          onFold: (() -> Unit)? = null, onMove: (() -> Unit)? = null, atBottom: Boolean = false, startSaying: Boolean = false,
-                         fieldMark: FieldMarkState? = null) {
+                         fieldMark: FieldMarkState? = null, fieldRevealProtected: Boolean = true) {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(true) }
     var saying by remember(a?.id, startSaying) { mutableStateOf(startSaying) }
@@ -206,6 +206,14 @@ internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, p
                         if (BackgroundOperation.state.value.takeoverSessionId == session) BackgroundOperation.userResume()
                     } else fieldMark.clearPicks()
                 }
+                if (!fieldMark.finding && (!fieldRevealProtected || fieldMark.loading)) {
+                    // Neutral capture / flag-commit handshake: never show extracted field text or Send while unprotected.
+                    Text(tr(S.live_frame_loading), color = Color(0x99FFFFFF), fontSize = 12.5.sp, lineHeight = 18.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.weight(1f))
+                        Skip { leaveSelection(); UserAsk.answer(ctx, a.id, false) }
+                    }
+                } else {
                 val result = fieldMark.match
                 val stepHint = fieldMark.hint()
                 if (result != null && !fieldMark.finding) {
@@ -259,6 +267,7 @@ internal fun RequestCard(a: UserAsk.Ask?, session: String, recording: Boolean, p
                                 .padding(horizontal = 8.dp, vertical = 4.dp))
                     }
                     Skip { leaveSelection(); UserAsk.answer(ctx, a.id, false) }
+                }
                 }
             }
             kind == UserAsk.Kind.CHOOSE -> {

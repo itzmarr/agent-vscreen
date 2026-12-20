@@ -1,8 +1,6 @@
 package com.kilon.agentvscreen.ui
 
-import android.app.Activity
 import android.content.Context
-import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,7 +92,14 @@ private fun defaultName(r: Teach.Result): String = (r.name ?: r.purpose?.take(16
     java.text.SimpleDateFormat("HHmm", java.util.Locale.ROOT).format(java.util.Date())).trim().replace(Regex("\\s+"), "-")
 
 @Composable
-internal fun ReviewPane(r: Teach.Result, screenGone: Boolean, onLeave: () -> Unit, onAgain: () -> Unit) {
+internal fun ReviewPane(
+    r: Teach.Result,
+    screenGone: Boolean,
+    protection: WindowProtectionHandle,
+    onProtectionDemand: (ProtectionDemand) -> Unit,
+    onLeave: () -> Unit,
+    onAgain: () -> Unit,
+) {
     var name by remember { mutableStateOf(defaultName(r)) }
     var keep by remember { mutableStateOf(r.lines.indices.toSet()) }
     var literal by remember { mutableStateOf(emptySet<Int>()) }
@@ -120,6 +125,8 @@ internal fun ReviewPane(r: Teach.Result, screenGone: Boolean, onLeave: () -> Uni
             session = r.session,
             generation = queryGroup.generation,
             onlyActivity = queryGroup.activity,
+            protection = protection,
+            onProtectionDemand = onProtectionDemand,
             onPicked = { result ->
                 val more = queryOutputs + result.rule
                 val first = more.first()
@@ -136,6 +143,7 @@ internal fun ReviewPane(r: Teach.Result, screenGone: Boolean, onLeave: () -> Uni
         )
         return
     }
+    LaunchedEffect(Unit) { onProtectionDemand(ProtectionDemand.LIVE_OPEN) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -385,23 +393,33 @@ private fun LocalFieldSelectPane(
     session: String,
     generation: Long,
     onlyActivity: String,
+    protection: WindowProtectionHandle,
+    onProtectionDemand: (ProtectionDemand) -> Unit,
     onPicked: (FieldMatch) -> Unit,
     onClose: () -> Unit,
 ) {
-    val ctx = LocalContext.current
     val selection = remember(session, generation, onlyActivity) { FieldMarkState().apply { reset(0) } }
     val picked = selection.picked
     val match = selection.match
     val loading = selection.loading
+    val revealProtected = protection.phase.showSensitiveContent && !loading
 
-    // Keep FLAG_SECURE active while selecting a result from the frozen page.
-    DisposableEffect(ctx) {
-        val win = (ctx as? Activity)?.window
-        win?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { win?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    // Coordinate FLAG_SECURE through the single host window controller: neutral capture during reads, protected review when showing pixels/values.
+    LaunchedEffect(loading) {
+        onProtectionDemand(if (loading) ProtectionDemand.CAPTURE_NEUTRAL else ProtectionDemand.REVIEW_SECURE)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onProtectionDemand(ProtectionDemand.LIVE_OPEN) }
     }
 
-    FieldSelectionRead(selection, session, generation, onlyActivity, onPicked)
+    FieldSelectionRead(
+        state = selection,
+        session = session,
+        generation = generation,
+        onlyActivity = onlyActivity,
+        captureReady = protection.phase.captureReady,
+        confirm = onPicked,
+    )
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -411,7 +429,7 @@ private fun LocalFieldSelectPane(
                 Text(tr(S.local_query_pick_output), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(tr(S.field_local), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = { selection.requestRead() }, enabled = !loading) {
+            IconButton(onClick = { selection.requestRead() }, enabled = !loading && revealProtected) {
                 Icon(Icons.Filled.Refresh, tr(S.field_read))
             }
             IconButton(onClick = { selection.clearPicks(); onClose() }) { Icon(Icons.Filled.Close, tr(S.ask_activity_close)) }
@@ -419,37 +437,44 @@ private fun LocalFieldSelectPane(
 
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).glass(RoundedCornerShape(22.dp)).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val res = match
-            if (res != null) {
-                Text(res.value.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text(tr(S.field_preview, res.page.text, res.label.text), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!revealProtected) {
+                Text(tr(S.live_frame_loading), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                Text(selection.hint(), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                val res = match
+                if (res != null) {
+                    Text(res.value.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(tr(S.field_preview, res.page.text, res.label.text), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text(selection.hint(), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                selection.problem?.let { Text(it, fontSize = 12.5.sp, color = Palette.stopped) }
             }
-            selection.problem?.let { Text(it, fontSize = 12.5.sp, color = Palette.stopped) }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-            selection.capture?.frame?.let { bitmap ->
-                val shape = RoundedCornerShape(20.dp)
-                FieldSelectionFrame(selection, Modifier.shadow(16.dp, shape).clip(shape)
-                    .border(1.dp, Color(0x33FFFFFF), shape).aspectRatio(bitmap.width.toFloat() / bitmap.height))
+            if (revealProtected) {
+                selection.capture?.frame?.let { bitmap ->
+                    val shape = RoundedCornerShape(20.dp)
+                    FieldSelectionFrame(selection, Modifier.shadow(16.dp, shape).clip(shape)
+                        .border(1.dp, Color(0x33FFFFFF), shape).aspectRatio(bitmap.width.toFloat() / bitmap.height))
+                }
+            } else {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
-            if (loading) CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
 
         Row(Modifier.fillMaxWidth().glassSheet(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = selection::undoPick, enabled = picked.isNotEmpty()) {
+            TextButton(onClick = selection::undoPick, enabled = revealProtected && picked.isNotEmpty()) {
                 Text(tr(S.field_undo_pick))
             }
-            if (picked.size > 1) {
+            if (revealProtected && picked.size > 1) {
                 TextButton(onClick = selection::clearPicks) {
                     Text(tr(S.field_reset))
                 }
             }
             Spacer(Modifier.weight(1f))
-            Button(enabled = !loading && match != null, onClick = { selection.requestRead(sendAfter = true) }, modifier = Modifier.height(48.dp)) {
+            Button(enabled = revealProtected && match != null, onClick = { selection.requestRead(sendAfter = true) }, modifier = Modifier.height(48.dp)) {
                 Text(tr(S.local_query_keep_output), fontWeight = FontWeight.SemiBold)
             }
         }
