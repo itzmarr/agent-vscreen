@@ -21,7 +21,7 @@ internal enum class FieldLayout(val key: String) {
     ABOVE("above");
 
     companion object {
-        fun of(key: String?): FieldLayout = entries.firstOrNull { it.key == key } ?: BESIDE
+        fun of(key: String): FieldLayout = entries.single { it.key == key }
     }
 }
 
@@ -90,9 +90,9 @@ internal data class FieldMatch(
  * the plain text inside them ([El.textBoxes]) pass through for routing only.
  */
 private val El.privateField: Boolean
-    get() = password || editable || search || kind == ElKind.LINK
+    get() = fieldExcluded || password || editable || search || kind == ElKind.LINK
 
-private fun fieldMask(b: Rect) = El(0, "", Rect(b), true, kind = ElKind.NO_TEXT, password = true)
+private fun fieldMask(b: Rect) = El(0, "", Rect(b), true, kind = ElKind.NO_TEXT, fieldExcluded = true)
 
 private val DECORATIVE_EDGE = Regex("""^[:：·•›>‹<\-|]+|[:：·•›>‹<\-|]+$""")
 
@@ -103,16 +103,14 @@ private val DECORATIVE_EDGE = Regex("""^[:：·•›>‹<\-|]+|[:：·•›>�
  * - Pure text labels tolerate case and edge punctuation differences (e.g. "存储 >" or "电量:") so real UI
  *   labels are not needlessly masked out.
  */
-internal fun fieldWordsAgree(treeText: String, drawnText: String): Boolean {
-    val t = ScreenText.clean(treeText, maxLen = 0).filterNot(Char::isWhitespace)
-    val d = ScreenText.clean(drawnText, maxLen = 0).filterNot(Char::isWhitespace)
-    if (t.isEmpty() || d.isEmpty()) return false
-    if (t == d) return true
-    if (t.any(Char::isDigit) || d.any(Char::isDigit)) return false
-    val nt = DECORATIVE_EDGE.replace(t, "").lowercase(java.util.Locale.ROOT)
-    val nd = DECORATIVE_EDGE.replace(d, "").lowercase(java.util.Locale.ROOT)
-    return nt.isNotEmpty() && nt == nd
+internal fun fieldWordKey(text: String): String {
+    val clean = ScreenText.clean(text, maxLen = 0).filterNot(Char::isWhitespace)
+    if (clean.any(Char::isDigit)) return clean
+    return DECORATIVE_EDGE.replace(clean, "").lowercase(java.util.Locale.ROOT).ifEmpty { clean }
 }
+
+internal fun fieldWordsAgree(treeText: String, drawnText: String): Boolean =
+    fieldWordKey(treeText).let { it.isNotEmpty() && it == fieldWordKey(drawnText) }
 
 internal fun fieldElements(height: Int, nodes: List<El>, ocr: List<VScreenOcr.Item>?, pkg: String? = null): List<El> {
     // Without the drawn words nothing can be cross-checked; never fall back to the tree alone.
@@ -148,7 +146,7 @@ internal fun fieldElements(height: Int, nodes: List<El>, ocr: List<VScreenOcr.It
         same
     }
     // Only rectangles and the exclusion flag survive for private inputs; never keep their content.
-    return accepted + routes + words.filterNot { it in consumed } + masks.map { fieldMask(it.box) } +
+    return accepted + routes + words.filterNot { it in consumed } + masks.map { fieldMask(it.box).copy(password = it.password, editable = it.editable, search = it.search) } +
         disputed.map(::fieldMask)
 }
 
@@ -165,9 +163,8 @@ private fun sameRow(a: Rect, b: Rect) = abs(b.centerY() - a.centerY()) * 2 <= mi
 
 private fun sameColumn(a: Rect, b: Rect): Boolean {
     val overlap = minOf(a.right, b.right) - maxOf(a.left, b.left)
-    if (overlap > 0) return true
-    val maxDist = maxOf(a.width(), b.width()) / 2
-    return abs(a.centerX() - b.centerX()) <= maxDist
+    return overlap > 0 && (overlap * 10 >= minOf(a.width(), b.width()) * 3 ||
+        a.centerX() in b.left until b.right || b.centerX() in a.left until a.right)
 }
 
 private fun boxDistanceSq(r: Rect, x: Int, y: Int): Long {
@@ -202,8 +199,8 @@ internal class FieldPage(
      * masks, and the button must be a node. An OCR-only result is fine; an OCR-only tap is not. */
     internal fun routeTarget(step: QueryTap): El {
         if (activity != step.activity) throw ActionError("NOT_AT_START", tr(S.local_query_wrong_page))
-        val marker = unique(cells.filter { it.text == step.marker })
-        val target = unique((cells + containers).filter { it.text == step.target })
+        val marker = unique(cells.filter { fieldWordsAgree(it.text, step.marker) })
+        val target = unique(routeTargets().filter { fieldWordsAgree(it.text, step.target) })
         if (!marker.fromA11y || !marker.plain || !target.fromA11y || !target.clickable ||
             target.checked != null || target.privateField || Rect.intersects(marker.box, target.box) ||
             excluded.any { Rect.intersects(it, target.box) } || (target.textBoxes.isNotEmpty() && !innerShown(target)))
@@ -218,8 +215,13 @@ internal class FieldPage(
     }
 
     internal fun routeContext(): List<El> = cells
-    internal fun routeTargets(): List<El> = cells + containers
-    internal fun containsMarker(text: String): Boolean = cells.any { it.text == text }
+    // A named row owns its plain inner word for routing only. Keep unrelated namesakes as competitors.
+    internal fun routeTargets(): List<El> = cells.filterNot { cell ->
+        cell.plain && cell.fromA11y && containers.any { row ->
+            cell.box in row.textBoxes && fieldWordsAgree(cell.text, row.text) && innerShown(row)
+        }
+    } + containers
+    internal fun containsMarker(text: String): Boolean = cells.any { fieldWordsAgree(it.text, text) }
     /** The page a route step or a result is on: the same activity and its marker. */
     internal fun shows(activity: String, marker: String): Boolean = this.activity == activity && containsMarker(marker)
 
@@ -284,47 +286,46 @@ internal class FieldPage(
                 val rtl = rightToLeft(label.text)
                 (if (rtl) b.right <= a.left else b.left >= a.right) && sameRow(a, b)
             }
-            FieldLayout.BELOW -> {
-                val maxGap = maxOf(a.height(), b.height()) * 4
-                b.top >= a.bottom && b.top - a.bottom <= maxGap && sameColumn(a, b)
-            }
-            FieldLayout.ABOVE -> {
-                val maxGap = maxOf(a.height(), b.height()) * 4
-                b.bottom <= a.top && a.top - b.bottom <= maxGap && sameColumn(a, b)
+            FieldLayout.BELOW, FieldLayout.ABOVE -> {
+                val gap = if (layout == FieldLayout.BELOW) b.top - a.bottom else a.top - b.bottom
+                // A headline-sized number must not extend the reach across several cards.
+                gap in 0..(minOf(a.height(), b.height()) * 5 / 2) && sameColumn(a, b)
             }
         }
     }
 
     fun resolve(rule: FieldRule): FieldMatch {
         if (activity != rule.activity) fieldChanged()
-        val page = unique(cells.filter { it.text == rule.page })
-        val label = unique(cells.filter { it.text == rule.label })
+        val page = unique(cells.filter { fieldWordsAgree(it.text, rule.page) })
+        val label = unique(cells.filter { fieldWordsAgree(it.text, rule.label) })
         if (page.box.bottom > label.box.top) fieldChanged()
-        // For vertical layouts (BELOW / ABOVE), pick the immediate neighbour in the same column if unique
-        // (no other cell stacked at the same distance); for BESIDE, keep the strict single-column-beside rule.
+        // Never skip a nearer cell to find a compatible value.
         val value = when (rule.layout) {
             FieldLayout.BESIDE -> {
                 if (excluded.any { slotMatches(label, FieldLayout.BESIDE, it) }) throw ActionError("NOT_FOUND", tr(S.field_missing))
                 unique(cells.filter { it !== label && it !== page && slotMatches(label, FieldLayout.BESIDE, it.box) })
             }
-            FieldLayout.BELOW -> {
-                val candidates = cells.filter { it !== label && it !== page && slotMatches(label, FieldLayout.BELOW, it.box) }
-                    .sortedBy { it.box.top - label.box.bottom }
-                val first = candidates.firstOrNull() ?: throw ActionError("NOT_FOUND", tr(S.field_missing))
-                val sameTier = candidates.filter { sameRow(it.box, first.box) }
-                if (sameTier.size > 1) throw ActionError("AMBIGUOUS", tr(S.field_ambiguous))
-                if (excluded.any { slotMatches(label, FieldLayout.BELOW, it) && it.top <= first.box.bottom })
+            FieldLayout.BELOW, FieldLayout.ABOVE -> {
+                val below = rule.layout == FieldLayout.BELOW
+                fun gap(b: Rect) = if (below) b.top - label.box.bottom else label.box.top - b.bottom
+                val column = cells.filter { it !== label && it !== page && it.box.top >= page.box.bottom &&
+                    gap(it.box) >= 0 && sameColumn(label.box, it.box) }
+                val first = column.minByOrNull { gap(it.box) }
+                    ?.takeIf { slotMatches(label, rule.layout, it.box) }
+                    ?: throw ActionError("NOT_FOUND", tr(S.field_missing))
+                val farEdge = gap(first.box) + first.box.height()
+                if (excluded.any { sameColumn(label.box, it) && gap(it) in 0..farEdge })
                     throw ActionError("NOT_FOUND", tr(S.field_missing))
-                first
-            }
-            FieldLayout.ABOVE -> {
-                val candidates = cells.filter { it !== label && it !== page && it.box.top >= page.box.bottom && slotMatches(label, FieldLayout.ABOVE, it.box) }
-                    .sortedBy { label.box.top - it.box.bottom }
-                val first = candidates.firstOrNull() ?: throw ActionError("NOT_FOUND", tr(S.field_missing))
-                val sameTier = candidates.filter { sameRow(it.box, first.box) }
-                if (sameTier.size > 1) throw ActionError("AMBIGUOUS", tr(S.field_ambiguous))
-                if (excluded.any { slotMatches(label, FieldLayout.ABOVE, it) && it.bottom >= first.box.top && it.top >= page.box.bottom })
-                    throw ActionError("NOT_FOUND", tr(S.field_missing))
+                // An inserted numeric reading may push the previous one just outside the normal slot.
+                // For vertical text values (e.g. Settings list subtitles), only treat a tightly stacked
+                // sibling inside the same item as a competitor, not the next list row separated by a row margin.
+                val localEnd = if (rule.numeric) farEdge + minOf(label.box.height(), first.box.height())
+                    else farEdge + maxOf(gap(first.box) * 2, minOf(label.box.height(), first.box.height()) / 2)
+                if (column.any { other ->
+                    other !== first && (sameRow(first.box, other.box) ||
+                        ((gap(other.box) <= localEnd || (rule.numeric && slotMatches(label, rule.layout, other.box))) &&
+                            FieldValue.parse(other.text).let { (it.number != null) == rule.numeric && it.unit == rule.unit }))
+                }) throw ActionError("AMBIGUOUS", tr(S.field_ambiguous))
                 first
             }
         }
@@ -413,18 +414,18 @@ internal object LocalQueries {
         require(taps.size <= MAX_TAPS && outputs.size in 1..MAX_OUTPUTS)
         val first = outputs.first()
         require(outputs.all { o ->
-            activity(pkg, o.activity) && text(o.page) && text(o.label) && o.page != o.label &&
+            activity(pkg, o.activity) && text(o.page) && text(o.label) && !fieldWordsAgree(o.page, o.label) &&
                 o.activity == first.activity && o.page == first.page &&
                 o.numeric == first.numeric && o.unit == first.unit && (o.between ?: 0) in 0..64 &&
                 if (o.numeric) unitPattern.matches(o.unit) else o.unit.isEmpty()
         })
-        require(outputs.map { it.label }.distinct().size == outputs.size)
+        require(outputs.map { fieldWordKey(it.label) }.distinct().size == outputs.size)
         taps.forEachIndexed { i, step ->
-            require(activity(pkg, step.activity) && text(step.marker) && text(step.target) && step.marker != step.target)
+            require(activity(pkg, step.activity) && text(step.marker) && text(step.target) && !fieldWordsAgree(step.marker, step.target))
             val (nextActivity, nextMarker) = taps.getOrNull(i + 1)?.let { it.activity to it.marker } ?: (first.activity to first.page)
             // A successful readback must witness a different approved page, not just the presence
             // of the same button after it was touched. A no-op cannot count as navigation.
-            require(step.activity != nextActivity || step.marker != nextMarker)
+            require(step.activity != nextActivity || !fieldWordsAgree(step.marker, nextMarker))
         }
     }
 

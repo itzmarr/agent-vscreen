@@ -6,6 +6,7 @@ import com.kilon.agentvscreen.api.ApiConfig
 import com.kilon.agentvscreen.api.ApiServer
 import com.kilon.agentvscreen.api.Mcp
 import com.kilon.agentvscreen.api.Tokens
+import com.kilon.agentvscreen.core.A11yTree
 import com.kilon.agentvscreen.core.BackgroundOperation.ActionError
 import com.kilon.agentvscreen.core.Clock
 import com.kilon.agentvscreen.core.VScreenOcr
@@ -38,6 +39,60 @@ class ResultFieldTest {
     private fun refuses(code: String, block: () -> Any?) {
         val e = assertThrows(ActionError::class.java) { block() }
         assertEquals(code, e.code)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun missingVirtualChildAndLargeSearchWrapperKeepKnownSiblingsAndLocalMasks() {
+        fun info(box: Rect) = android.view.accessibility.AccessibilityNodeInfo.obtain().apply {
+            isVisibleToUser = true
+            setBoundsInScreen(box)
+        }
+        val root = info(Rect(0, 0, 500, 800)).apply {
+            className = "SearchLayout"
+            isClickable = true
+            addChild(android.view.View(RuntimeEnvironment.getApplication()))
+        }
+        val children = listOf(page, label, value).map { el ->
+            A11yTree.Node(info(el.box).apply { text = el.text }, 1, emptyList())
+        } + A11yTree.Node(info(Rect(0, 90, 450, 130)).apply { isEditable = true }, 1, emptyList())
+        assertNotEquals(root.childCount, children.size)
+        val snap = A11yTree.Snapshot(listOf(A11yTree.Node(root, 0, children)))
+        val raw = a11yRaw(snap, 500, 800, true) { Rect(it) }
+        assertFalse(raw.any { it.password })
+        assertEquals(1, raw.count { it.editable && it.fieldExcluded })
+        val cells = fieldElements(800, raw, drawn(page, label, value, cell("secret", 10, 90)))
+        assertFalse(cells.any { it.text == "secret" })
+        assertEquals(value.text, FieldPage(activity, cells, 1, 0).resolve(selected.rule).value.text)
+    }
+
+    @Test fun verticalSlotsRejectInsertedValuesEdgeContactAndOversizedDistantNumbers() {
+        val caption = cell("当前电量", 30, 300)
+        for (direction in listOf(-1, 1)) {
+            val number = cell("72%", 30, 300 + direction * 120)
+            val chosen = FieldPage(activity, listOf(page, caption, number), 1, 0).select(number, caption, page)
+            fun read(vararg values: El) = FieldPage(activity, listOf(page, caption) + values, 2, 1).resolve(chosen.rule)
+            refuses("AMBIGUOUS") { read(number, cell("80%", 30, 300 + direction * 60)) }
+            refuses("NOT_FOUND") { read(cell("80%", 109, number.box.top)) }
+            assertEquals("71%", read(cell("71%", 86, number.box.top)).value.text)
+        }
+        val big = cell("72%", 30, 510).copy(box = Rect(30, 510, 240, 760))
+        refuses("NOT_FOUND") { FieldPage(activity, listOf(page, caption, big), 2, 1)
+            .resolve(FieldRule(activity, page.text, caption.text, true, "%", layout = FieldLayout.BELOW)) }
+        // Vertical text subtitle in a packed list (e.g. Android Settings) does not collide with the next row,
+        // while a tightly stacked second line inside the same item still refuses as AMBIGUOUS.
+        val rowTitle = El(0, "Network & internet", Rect(30, 200, 360, 240), true)
+        val rowSub = El(0, "Mobile, Wi-Fi", Rect(30, 244, 300, 276), true)
+        val nextRow = El(0, "Connected devices", Rect(30, 308, 360, 348), true)
+        val textRule = FieldPage(activity, listOf(page, rowTitle, rowSub, nextRow), 3, 2).select(rowSub, rowTitle, page).rule
+        assertEquals("Mobile, Wi-Fi", FieldPage(activity, listOf(page, rowTitle, rowSub, nextRow), 4, 3).resolve(textRule).value.text)
+        val extraLine = El(0, "Hotspot on", Rect(30, 282, 260, 310), true)
+        refuses("AMBIGUOUS") { FieldPage(activity, listOf(page, rowTitle, rowSub, extraLine), 5, 4).resolve(textRule) }
+    }
+
+    @Test fun resolverToleratesDecorativeLabelChangesButNotDigits() {
+        val decorated = label.copy(text = "WINDOW:")
+        assertEquals(value, FieldPage(activity, listOf(page, decorated, value), 1, 1).resolve(selected.rule).value)
+        refuses("NOT_FOUND") { original.resolve(selected.rule.copy(page = "East 3f")) }
     }
 
     @Test fun movesWithRowAndReturnsZeroWithoutLeakingOtherRowsOrPage() {

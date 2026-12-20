@@ -111,6 +111,22 @@ class LocalQueryTest {
         assertTrue(port.attempted.isEmpty())
     }
 
+    @Test fun rowAndItsOnlyInnerWordAreOneRouteTargetButNamesakesStillCompete() {
+        val step = QueryTap(activity, "Settings", "存储")
+        val marker = heading("SETTINGS:")
+        fun row(y: Int): List<El> {
+            val text = cell("存储", Rect(32, y, 90, y + 20))
+            return listOf(text, cell("存储", Rect(8, y - 8, 300, y + 28), clickable = true).copy(textBoxes = listOf(text.box)))
+        }
+        val one = listOf(marker) + row(60)
+        val first = page(*one.toTypedArray())
+        assertEquals(one.last(), first.routeTarget(step))
+        assertEquals(one.last(), first.routeTargets().single { it.text == step.target })
+        val two = page(*(one + row(130)).toTypedArray())
+        assertEquals("AMBIGUOUS", assertThrows(ActionError::class.java) { two.routeTarget(step) }.code)
+        assertEquals(2, two.routeTargets().count { it.text == step.target })
+    }
+
     @Test fun duplicateTargetsAndAnOcrOnlyTargetNeverTurnIntoInput() {
         val duplicate = FixturePort(listOf(page(heading(a.marker), button(a.target), button(a.target, 90))))
         assertEquals(QueryRun.Halt("AMBIGUOUS", 0, 0, true), LocalQueryEngine.run(rev, 0, duplicate))
@@ -293,6 +309,16 @@ class LocalQueryTest {
         assertEquals(LocalQueries.MAX_REVISIONS, kept.size)
         assertTrue(kept.any { it.number == 1 } && kept.any { it.number == 9 })
         assertFalse(kept.any { it.number == 2 })
+    }
+
+    @Test fun missingLayoutDefaultsToBesideButExplicitUnknownLayoutIsIsolated() {
+        val good = LocalQuery(java.util.UUID.randomUUID().toString(), "old", pkg, sign, 1, 1, listOf(rev))
+        val damaged = good.copy(id = java.util.UUID.randomUUID().toString(), name = "new")
+        val json = LocalQueries.encode(listOf(damaged, good))
+        json.getJSONArray("queries").getJSONObject(0).getJSONArray("revisions").getJSONObject(0)
+            .getJSONArray("outputs").getJSONObject(0).put("layout", "diagonal")
+        assertEquals(listOf(good) to 1, LocalQueries.decodeLenient(json))
+        assertThrows(IllegalArgumentException::class.java) { LocalQueries.decode(json) }
     }
 
     @Test fun storedRevisionCannotChangeTwoStepsOrTheOutput() {

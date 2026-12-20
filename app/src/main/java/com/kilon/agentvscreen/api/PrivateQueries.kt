@@ -324,7 +324,10 @@ internal class PrivateQueryBroker(
         within(run.tick, REQUEST_MS) && run.started?.let { within(it, EXECUTE_MS) } != false
 
     private fun remove(end: Endpoint) {
+        endpoints.remove(end.key.id)
         val runIds = end.requestIds.values.toSet()
+        runIds.forEach { id -> runs.remove(id)?.apply { preview = null; published = null } }
+        _revision.value++
         val updated = rows.map {
             if (it.id !in runIds) it else when (it.state) {
                 PrivateRunState.QUEUED -> it.end(PrivateRunState.NOT_RUN)
@@ -332,10 +335,11 @@ internal class PrivateQueryBroker(
                 else -> it
             }
         }
-        if (updated != rows) save(updated)
-        endpoints.remove(end.key.id)
-        runIds.forEach(runs::remove)
-        _revision.value++
+        // Revocation is irrevocable even on I/O failure. Carry terminal states into the next save.
+        if (updated != rows) {
+            rows = updated
+            journal.write(updated)
+        }
     }
     private fun sweep() {
         health()
@@ -346,8 +350,14 @@ internal class PrivateQueryBroker(
                 PrivateRunState.QUEUED -> if (activeRun(run)) row else row.end(PrivateRunState.NOT_RUN)
                 PrivateRunState.ATTEMPTED -> if (activeRun(run)) row else row.end(PrivateRunState.UNKNOWN)
                 PrivateRunState.CHECKED -> row.also {
-                    if (run.checked?.let { within(it, PREVIEW_MS) } != true) run.preview = null
-                    if (run.released?.let { within(it, RESULT_MS) } != true) run.published = null
+                    if (run.preview != null && run.checked?.let { within(it, PREVIEW_MS) } != true) {
+                        run.preview = null
+                        _revision.value++
+                    }
+                    if (run.published != null && run.released?.let { within(it, RESULT_MS) } != true) {
+                        run.published = null
+                        _revision.value++
+                    }
                 }
                 else -> row
             }
@@ -384,7 +394,11 @@ internal class PrivateQueryBroker(
         }
         endpoints.clear()
         runs.clear()
-        if (updated != rows) save(updated)
+        _revision.value++
+        if (updated != rows) {
+            rows = updated
+            journal.write(rows)
+        }
     }
     @Synchronized fun directory(peer: PrivatePeer): List<PrivateDirectoryEntry> {
         sweep()
@@ -441,8 +455,17 @@ internal class PrivateQueryBroker(
     @Synchronized fun nextDeadlineMs(): Long? {
         val now = mono()
         val ends = endpoints.values.map { it.key.issuedTick + GRANT_MS } +
-            runs.values.flatMap { r -> listOfNotNull(r.tick + REQUEST_MS, r.started?.plus(EXECUTE_MS), r.checked?.plus(PREVIEW_MS), r.released?.plus(RESULT_MS)) }
-        return ends.filter { it > now }.minOrNull()?.minus(now)
+            rows.flatMap { row ->
+                val r = runs[row.id] ?: return@flatMap emptyList<Long>()
+                when (row.state) {
+                    in inProgress -> listOfNotNull(r.tick + REQUEST_MS, r.started?.plus(EXECUTE_MS))
+                    PrivateRunState.CHECKED -> listOfNotNull(
+                        r.checked?.takeIf { r.preview != null }?.plus(PREVIEW_MS),
+                        r.released?.takeIf { r.published != null }?.plus(RESULT_MS))
+                    else -> emptyList()
+                }
+            }
+        return ends.minOrNull()?.minus(now)?.coerceAtLeast(0L)
     }
     /** Number of requests waiting for the phone user (home page). */
     @Synchronized fun waiting(): Int = runCatching { phone().pending.size }.getOrDefault(0)
@@ -471,9 +494,9 @@ internal class PrivateQueryBroker(
         val number = parsed?.number
         if (number != null && rule != null && rule.numeric && read.label == rule.label && parsed.unit == rule.unit &&
             Clock.recentWallStamp(read.checkedAt, wall(), EXECUTE_MS)) {
-            run.preview = PrivateNumber(number, parsed.unit)
-            run.checked = mono()
             stage(id, PrivateRunState.CHECKED)
+            run.checked = mono()
+            run.preview = PrivateNumber(number, parsed.unit)
         } else {
             val state = if (outcome is QueryRun.Halt && outcome.dispatched == 0 && outcome.code != "QUERY_FAILED")
                 PrivateRunState.NOT_RUN else PrivateRunState.UNKNOWN

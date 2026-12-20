@@ -29,6 +29,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,6 +91,7 @@ private fun PrivatePairingSection(token: Tokens.Token) {
     var broker by remember { mutableStateOf<com.kilon.agentvscreen.api.PrivateQueryBroker?>(null) }
     var state by remember { mutableStateOf<com.kilon.agentvscreen.api.PrivatePhoneState?>(null) }
     var grantOpen by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(actx) {
         withContext(Dispatchers.IO) {
@@ -100,13 +103,7 @@ private fun PrivatePairingSection(token: Tokens.Token) {
         val b = broker ?: return
         state = withContext(Dispatchers.IO) { runCatching { b.phone() }.getOrNull() }
     }
-    ObserveUiUpdates(broker, enabled = broker != null, fallbackMs = null, sources = listOfNotNull(broker?.revision)) { refresh() }
-    LaunchedEffect(broker, state) {
-        val b = broker ?: return@LaunchedEffect
-        val wait = withContext(Dispatchers.IO) { b.nextDeadlineMs() } ?: return@LaunchedEffect
-        delay(wait + 50L)
-        refresh()
-    }
+    ObservePrivateQueries(broker) { refresh() }
 
     val eligible = remember(queries) { queries.filter { q -> q.current.outputs.any { it.numeric } } }
     val endpoints = remember(state, token.id) { state?.endpoints.orEmpty().filter { it.peer.token == token.id } }
@@ -131,13 +128,16 @@ private fun PrivatePairingSection(token: Tokens.Token) {
                     summary = listOfNotNull(field?.label, appName).joinToString(" · "),
                     endActions = {
                         LinkButton(onClick = {
-                            Thread {
-                                runCatching {
-                                    broker?.revoke(ep.id)
-                                    com.kilon.agentvscreen.host.Audit.security("private_query_revoke", "${token.name} ${q?.name.orEmpty()}")
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        checkNotNull(broker).revoke(ep.id)
+                                        com.kilon.agentvscreen.host.Audit.security("private_query_revoke", "${token.name} ${q?.name.orEmpty()}")
+                                    }.isSuccess
                                 }
-                            }.apply { isDaemon = true; name = "vscreen-private-revoke" }.start()
-                            host.say(tr(S.connect_revoked))
+                                host.say(tr(if (ok) S.connect_revoked else S.private_phone_revoke_failed))
+                                refresh()
+                            }
                         }) { Text(tr(S.connect_revoke), color = Palette.stopped) }
                     },
                 )
@@ -224,9 +224,14 @@ private fun PrivatePairingSection(token: Tokens.Token) {
                         allowHold = false,
                         onApprove = {
                             Thread({
-                                val caller = com.kilon.agentvscreen.api.PublicOAuth.privatePeer(token.id)
-                                val granted = caller != null && runCatching { b.allow(caller, q, opt) }.getOrNull() != null
-                                if (granted) com.kilon.agentvscreen.host.Audit.security("private_query_allow", "${token.name} ${q.name}")
+                                val granted = runCatching {
+                                    val caller = checkNotNull(com.kilon.agentvscreen.api.PublicOAuth.privatePeer(token.id))
+                                    checkNotNull(b.allow(caller, q, opt))
+                                    com.kilon.agentvscreen.host.Audit.security("private_query_allow", "${token.name} ${q.name}")
+                                }.isSuccess
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    runCatching { host.say(tr(if (granted) S.private_phone_granted else S.private_phone_grant_failed)) }
+                                }
                             }, "vscreen-private-allow").apply { isDaemon = true }.start()
                         },
                     )
@@ -806,12 +811,14 @@ fun AgentPage(id: String) {
     var sure by remember { mutableStateOf(false) }
     var freshCode by remember(id) { mutableStateOf<String?>(null) }
     MiuixPage(com.kilon.agentvscreen.api.Agents.name(id)) {
-        Group { AgentCard(id, l) {} }
-        val k = keptOf(l)
-        InfoCard(if (k == Kept.CAME_BACK) Palette.takeover else if (k == Kept.CONNECTED) Palette.stopped else Palette.standby,
-            when (k) { Kept.CAME_BACK -> tr(S.connect_saved_still_in_use); Kept.SAVED -> tr(S.connect_ability_note_saved); Kept.CONNECTED -> tr(S.connect_save_location_not_confirmed); Kept.NONE -> tr(S.connect_never_connected) },
-            remember(l, id) { keptText(id, l) })
-        if (token != null && token.isPending) {
+        if (token?.privateQueriesOnly != true) {
+            Group { AgentCard(id, l) {} }
+            val k = keptOf(l)
+            InfoCard(if (k == Kept.CAME_BACK) Palette.takeover else if (k == Kept.CONNECTED) Palette.stopped else Palette.standby,
+                when (k) { Kept.CAME_BACK -> tr(S.connect_saved_still_in_use); Kept.SAVED -> tr(S.connect_ability_note_saved); Kept.CONNECTED -> tr(S.connect_save_location_not_confirmed); Kept.NONE -> tr(S.connect_never_connected) },
+                remember(l, id) { keptText(id, l) })
+        }
+        if (token != null && !token.privateQueriesOnly && token.isPending) {
             Group(tr(S.connect_setup_code_not_used_yet)) {
                 BasicComponent(
                     title = tr(S.connect_regenerate_setup_code_10_min),
@@ -841,7 +848,7 @@ fun AgentPage(id: String) {
                 }
             }
         }
-        AgentNow(id)
+        if (token?.privateQueriesOnly != true) AgentNow(id)
         if (token?.privateQueriesOnly == true) {
             Group(tr(S.connect_permission_level)) {
                 BasicComponent(title = tr(S.private_pairing_level), summary = tr(S.private_pairing_hint))
@@ -926,7 +933,7 @@ fun AgentPage(id: String) {
                 }
             }
         }
-        Group(tr(S.connect_name)) {
+        if (token?.privateQueriesOnly != true) Group(tr(S.connect_name)) {
             AvsField(value = n, onValueChange = { n = it.take(24) }, placeholder = tr(S.connect_name),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
             val can = n.isNotBlank() && n.trim() != com.kilon.agentvscreen.api.Agents.name(id)

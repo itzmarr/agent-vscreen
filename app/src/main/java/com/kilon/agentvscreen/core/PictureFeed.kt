@@ -52,17 +52,28 @@ object PictureFeed {
      * Pure, for tests: in a `dumpsys window windows` dump, is a visible window on [displayId] marked SECURE (its app
      * forbids screenshots and recordings, so every capture shows it black)?
      */
-    fun secureWindowIn(dump: String, displayId: Int): Boolean {
+    fun secureWindowIn(dump: String, displayId: Int): Boolean = secureWindowState(dump, displayId) == true
+
+    /** Null means no usable visibility/flag evidence on this display, not a secure window. */
+    internal fun secureWindowState(dump: String, displayId: Int): Boolean? {
         val id = displayId.toString()
         var inWindow = false
         var onDisplay = false
         var secure = false
         var visible = false
+        var hidden = false
+        var flagsSeen = false
+        var known = false
+        fun finishWindow(): Boolean {
+            if (!inWindow || !onDisplay || !visible || hidden || !flagsSeen) return false
+            known = true
+            return secure
+        }
         for (raw in dump.lineSequence()) {
             val t = raw.trim()
             if (t.startsWith("Window #")) {
-                if (inWindow && onDisplay && secure && visible) return true
-                inWindow = true; onDisplay = false; secure = false; visible = false
+                if (finishWindow()) return true
+                inWindow = true; onDisplay = false; secure = false; visible = false; hidden = false; flagsSeen = false
                 continue
             }
             // Only scan primary "Window #N" entries; stop before trailing summary sections (such as
@@ -71,24 +82,29 @@ object PictureFeed {
             // and would otherwise bleed SECURE into a virtual display's Settings window.
             if (t.startsWith("Hiding System Alert Windows:") || t.startsWith("mGlobalConfiguration=") ||
                 (t.startsWith("#") && " Window{" in t)) {
-                if (inWindow && onDisplay && secure && visible) return true
-                inWindow = false; onDisplay = false; secure = false; visible = false
+                if (finishWindow()) return true
+                inWindow = false
                 continue
             }
             if (!inWindow) continue
             when {
-                t.startsWith("mDisplayId=") -> onDisplay = t.removePrefix("mDisplayId=").takeWhile { it.isDigit() } == id
+                t.startsWith("mDisplayId=") -> onDisplay = t.removePrefix("mDisplayId=").substringBefore(' ') == id
                 t.startsWith("mViewVisibility=") -> visible = t.removePrefix("mViewVisibility=").substringBefore(' ') == "0x0"
             }
+            if (t.split(' ').any { it == "isOnScreen=false" || it == "isVisible=false" || it == "mHasSurface=false" }) hidden = true
             // The flags are on a line of their own ("fl=A B C") or, on older systems, inside the mAttrs line.
             val fl = when {
                 t.startsWith("fl=") -> t.removePrefix("fl=")
-                " fl=" in t -> t.substringAfter(" fl=")
+                t.startsWith("mAttrs=") && " fl=" in t -> t.substringAfter(" fl=")
                 else -> null
             }
-            if (fl != null && fl.split(' ').any { it.trimEnd('}') == "SECURE" }) secure = true
+            if (fl != null) {
+                val flags = fl.substringBefore('}').split(' ').takeWhile { '=' !in it }
+                flagsSeen = flags.any { it.isNotBlank() && it != "UNKNOWN" }
+                secure = "SECURE" in flags
+            }
         }
-        return inWindow && onDisplay && secure && visible
+        return if (finishWindow()) true else if (known) false else null
     }
 
     /** Process-wide counts for diagnostics: reconnects tried, and how many brought the picture back. */

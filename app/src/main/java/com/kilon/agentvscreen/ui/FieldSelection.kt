@@ -1,0 +1,218 @@
+package com.kilon.agentvscreen.ui
+
+import android.graphics.Rect
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.kilon.agentvscreen.S
+import com.kilon.agentvscreen.cmd.El
+import com.kilon.agentvscreen.cmd.FieldCapture
+import com.kilon.agentvscreen.cmd.FieldMatch
+import com.kilon.agentvscreen.cmd.QueryRefusal
+import com.kilon.agentvscreen.cmd.VScreenOffloadHandler
+import com.kilon.agentvscreen.cmd.captureField
+import com.kilon.agentvscreen.core.BackgroundOperation.ActionError
+import com.kilon.agentvscreen.tr
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal val fieldInk = listOf(Palette.takeover, Palette.standby, Palette.asking)
+
+internal fun fieldBounds(start: Offset, end: Offset, w: Int, h: Int, frameW: Int, frameH: Int): Rect {
+    fun x(point: Offset) = (point.x * frameW / w).toInt().coerceIn(0, frameW - 1)
+    fun y(point: Offset) = (point.y * frameH / h).toInt().coerceIn(0, frameH - 1)
+    return Rect(minOf(x(start), x(end)), minOf(y(start), y(end)),
+        maxOf(x(start), x(end)) + 1, maxOf(y(start), y(end)) + 1)
+}
+
+/** All mutations, including acceptance of a completed read, run on the UI thread. */
+internal class FieldMarkState {
+    data class Read(val askId: Int, val revision: Long, val earlier: FieldMatch?, val send: Boolean)
+    private var forId = -1
+    var selectionRevision = 0L
+        private set
+    var pending by mutableStateOf<Read?>(null)
+        private set
+    val loading get() = pending != null
+    var capture by mutableStateOf<FieldCapture?>(null)
+        private set
+    var picked by mutableStateOf<List<El>>(emptyList())
+        private set
+    var match by mutableStateOf<FieldMatch?>(null)
+        private set
+    var problem by mutableStateOf<String?>(null)
+    var finding by mutableStateOf(false)
+        private set
+
+    private fun invalidate() {
+        selectionRevision++
+        pending = null
+        problem = null
+    }
+
+    fun reset(id: Int) {
+        forId = id
+        finding = false
+        capture = null
+        clearPicks()
+        requestRead()
+    }
+
+    fun find(active: Boolean) {
+        finding = active
+        capture = null
+        clearPicks()
+    }
+
+    fun clearPicks() {
+        invalidate()
+        picked = emptyList()
+        match = null
+    }
+
+    fun undoPick() {
+        invalidate()
+        picked = picked.dropLast(1)
+        match = null
+    }
+
+    fun requestRead(sendAfter: Boolean = false) {
+        if (loading || finding || (sendAfter && match == null)) return
+        invalidate()
+        pending = Read(forId, selectionRevision, match, sendAfter)
+    }
+
+    private fun current(read: Read) = pending === read && read.askId == forId && read.revision == selectionRevision
+
+    fun accept(read: Read, fresh: FieldCapture, result: FieldMatch?, confirm: (FieldMatch) -> Unit) {
+        if (!current(read)) return
+        clearPicks()
+        capture = fresh
+        val earlier = read.earlier ?: return
+        if (result == null) return
+        picked = listOf(result.value, result.label, result.page)
+        match = result
+        if (!result.confirms(earlier)) problem = tr(S.field_new_value)
+        else if (read.send) confirm(result)
+    }
+
+    fun fail(read: Read, error: Exception) {
+        if (!current(read)) return
+        clearPicks()
+        capture = null
+        problem = (error as? ActionError)?.message ?: (error as? QueryRefusal)?.message ?: tr(S.field_unavailable)
+    }
+
+    fun onBounds(bounds: Rect) {
+        val image = capture ?: return
+        if (loading || match != null || finding) return
+        invalidate()
+        try {
+            val cell = image.page.pick(bounds)
+            if (picked.size == 2) match = image.page.select(picked[0], picked[1], cell)
+            picked = picked + cell
+        } catch (e: ActionError) { problem = e.message }
+    }
+
+    fun hint(): String = when {
+        finding -> tr(S.screen_request_bring_the_target_into_view)
+        picked.isEmpty() -> tr(S.field_value)
+        picked.size == 1 -> tr(S.field_label, picked[0].text)
+        picked.size == 2 -> tr(S.field_page, picked[1].text)
+        else -> tr(S.field_preview, picked[2].text, picked[1].text)
+    }
+}
+
+@Composable
+internal fun FieldSelectionRead(state: FieldMarkState, session: String, generation: Long,
+                                onlyActivity: String? = null, confirm: (FieldMatch) -> Unit) {
+    val ctx = LocalContext.current.applicationContext
+    val handler = remember(ctx) { VScreenOffloadHandler(ctx) }
+    val callback by rememberUpdatedState(confirm)
+    val read = state.pending
+    LaunchedEffect(state, read, session, generation, onlyActivity) {
+        if (read == null) return@LaunchedEffect
+        val observed = try {
+            withContext(Dispatchers.IO) {
+                val fresh = handler.captureField(session, generation, onlyActivity?.substringBefore('/'))
+                if (onlyActivity != null && onlyActivity != fresh.page.activity)
+                    throw ActionError("NOT_AT_START", tr(S.local_query_wrong_page))
+                val current = read.earlier?.let { fresh.page.resolve(it.rule) }
+                if (current != null) fresh.verify(session, current)
+                fresh to current
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            state.fail(read, e)
+            return@LaunchedEffect
+        }
+        state.accept(read, observed.first, observed.second, callback)
+    }
+}
+
+/** Host supplies the frame and chrome; gestures and highlights always use frozen bitmap coordinates. */
+@Composable
+internal fun FieldSelectionFrame(state: FieldMarkState, modifier: Modifier) {
+    val capture = state.capture ?: return
+    val bitmap = capture.frame
+    val enabled = !state.loading && state.match == null
+    var drag by remember(capture) { mutableStateOf<Rect?>(null) }
+    Box(modifier.pointerInput(capture, enabled) {
+        if (!enabled) return@pointerInput
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
+            val start = down.position
+            val revision = state.selectionRevision
+            try {
+                while (true) {
+                    val change = awaitPointerEvent().changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
+                    val end = change.position
+                    val tap = (end - start).getDistance() < viewConfiguration.touchSlop
+                    val bounds = fieldBounds(start, if (tap) start else end, size.width, size.height, bitmap.width, bitmap.height)
+                    change.consume()
+                    if (!change.pressed) {
+                        if (state.selectionRevision == revision) state.onBounds(bounds)
+                        break
+                    }
+                    drag = bounds.takeUnless { tap }
+                }
+            } finally { drag = null }
+        }
+    }) {
+        Image(bitmap.asImageBitmap(), tr(S.field_pick), Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
+        Canvas(Modifier.matchParentSize()) {
+            val sx = size.width / bitmap.width
+            val sy = size.height / bitmap.height
+            fun mark(box: Rect, color: Color) {
+                val origin = Offset(box.left * sx, box.top * sy)
+                val extent = Size(box.width() * sx, box.height() * sy)
+                drawRect(color.copy(alpha = 0.20f), origin, extent)
+                drawRect(color, origin, extent, style = Stroke(2.5.dp.toPx()))
+            }
+            state.picked.forEachIndexed { i, cell -> mark(cell.box, fieldInk[i]) }
+            drag?.let { mark(it, fieldInk[state.picked.size.coerceAtMost(2)]) }
+        }
+    }
+}

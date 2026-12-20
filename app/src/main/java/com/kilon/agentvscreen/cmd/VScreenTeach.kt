@@ -998,7 +998,7 @@ internal fun queryLesson(generation: Long, pkg: String, terminal: TeachSnap?, li
         val markers = unique.entries.asSequence().mapNotNull { (text, cell) ->
             cell?.takeIf { it.plain && text != word && LocalQueries.text(text) &&
                 FieldValue.parse(text).number == null && !android.graphics.Rect.intersects(it.box, hit.box) }?.let { text }
-        }.take(20).toList()
+        }.toList()
         if (markers.isEmpty()) return null
         QueryStepDraft(act, word, markers)
     }

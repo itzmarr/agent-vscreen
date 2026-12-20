@@ -172,7 +172,7 @@ handoff park <应用>：把副屏任务移到隐藏的停放屏；handoff unpark
 
 - `--point` 在画面上点一下（默认）
 - `--area` 在画面上框一块，返回框和框里的元素
-- `--field` 圈选值、同行标签和页面标识，确认后返回 field，可在同一会话中重读 10 分钟
+- `--field` 圈选值、旁边或上下的标签和页面标识，确认后返回 field，可在同一会话中重读 10 分钟
 - `--choose <甲|乙|丙>` 从 2–8 个选项里选一个
 - `--text` 写一句话回答
 - `--wait <时长>` 最多等多久（默认 50s，最长 5m；没答复是 ASK_PENDING，之后重发同一条 ask 取答案）
@@ -568,7 +568,7 @@ An answer is information, not permission: payments still need the phone's confir
 
 - `--point` tap once on the picture (default)
 - `--area` drag a box on the picture; returns the box and the elements in it
-- `--field` select a value, row label and page marker. Confirm to return field for ten minutes of reads in this session
+- `--field` select a value, its label beside, above or below it, and a page marker. Confirm to return field for ten minutes of reads in this session
 - `--choose <A|B|C>` choose one of 2–8 options
 - `--text` answer with a line of text
 - `--wait <duration>` how long to wait (default 50s, at most 5m; no answer is ASK_PENDING, send the same ask again later for the answer)

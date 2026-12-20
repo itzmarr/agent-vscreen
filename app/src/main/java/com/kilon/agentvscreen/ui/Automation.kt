@@ -68,6 +68,8 @@ import com.kilon.agentvscreen.core.VScreenMap
 import com.kilon.agentvscreen.host.Wake
 import com.kilon.agentvscreen.steps
 import com.kilon.agentvscreen.tr
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -532,6 +534,7 @@ private fun SavedQueriesSection(
     var askDelete by remember { mutableStateOf<com.kilon.agentvscreen.cmd.LocalQuery?>(null) }
     var askRestore by remember { mutableStateOf<com.kilon.agentvscreen.cmd.LocalQuery?>(null) }
     var openingId by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     Text(tr(S.local_query_title), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 4.dp))
@@ -539,8 +542,15 @@ private fun SavedQueriesSection(
     queries.forEach { q ->
         val cur = q.current
         val appName = remember(q.pkg) { com.kilon.agentvscreen.core.VScreenOwnership.label(ctx, q.pkg) }
-        val signerChanged = remember(q.id, q.signer) { com.kilon.agentvscreen.cmd.LocalQueries.signer(ctx, q.pkg) != q.signer }
-        val appUpdated = remember(q.id, cur.appVersion) { com.kilon.agentvscreen.cmd.LocalQueries.appUpdated(ctx, q) }
+        var facts by remember(q) { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
+        LaunchedEffect(q) {
+            facts = withContext(Dispatchers.IO) {
+                (com.kilon.agentvscreen.cmd.LocalQueries.signer(ctx, q.pkg) != q.signer) to
+                    com.kilon.agentvscreen.cmd.LocalQueries.appUpdated(ctx, q)
+            }
+        }
+        val signerChanged = facts?.first == true
+        val appUpdated = facts?.second == true
         val isOpen = openId == q.id
         val turn by androidx.compose.animation.core.animateFloatAsState(if (isOpen) 180f else 0f, label = "query")
         Column(
@@ -576,29 +586,20 @@ private fun SavedQueriesSection(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!signerChanged) {
                         PrimaryButton(
-                            enabled = openingId == null,
+                            enabled = openingId == null && facts != null,
                             compact = true,
                             onClick = {
                                 openingId = q.id
-                                Thread {
-                                    val st = com.kilon.agentvscreen.core.BackgroundOperation.state.value
-                                    val alreadyManual = st.displayId != null && com.kilon.agentvscreen.core.ManualScreen.isManual(st.ownerSessionId)
-                                    val res = if (alreadyManual) Result.success("") else com.kilon.agentvscreen.core.ManualScreen.open(ctx.applicationContext, q.pkg)
-                                    res.onSuccess {
-                                        MainDisplay.start(ctx, android.content.Intent(ctx, FullscreenActivity::class.java)
-                                            .putExtra(FullscreenActivity.EXTRA_QUERY_ID, q.id)
-                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                                    }.onFailure { err ->
-                                        host.say(err.message ?: tr(S.fullscreen_activity_failed))
-                                    }
+                                scope.launch {
+                                    openQueryScreen(ctx, q.pkg, q.id).onFailure { host.say(it.message ?: tr(S.fullscreen_activity_failed)) }
                                     openingId = null
-                                }.apply { isDaemon = true; name = "vscreen-open-query" }.start()
+                                }
                             },
                         ) {
                             Text(tr(S.local_query_open_on_screen), fontSize = 13.sp, color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    if (!signerChanged && q.revisions.size > 1) {
+                    if (facts != null && !signerChanged && q.revisions.size > 1) {
                         SoftButton(compact = true, onClick = { askRestore = q }) { Text(tr(S.local_query_restore), fontSize = 13.sp) }
                     }
                     Spacer(Modifier.weight(1f))
@@ -619,10 +620,12 @@ private fun SavedQueriesSection(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                                 .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
                                 .clickable {
-                                    runCatching { com.kilon.agentvscreen.cmd.LocalQueries.activate(ctx, q, rev.number) }
-                                        .onSuccess { host.say(tr(S.local_query_repaired, rev.number)); onChanged() }
-                                        .onFailure { host.say(querySaveProblem(it as? Exception ?: RuntimeException(it))) }
                                     askRestore = null
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { runCatching { com.kilon.agentvscreen.cmd.LocalQueries.activate(ctx, q, rev.number) } }
+                                            .onSuccess { host.say(tr(S.local_query_repaired, rev.number)); onChanged() }
+                                            .onFailure { host.say(querySaveProblem(it as? Exception ?: RuntimeException(it))) }
+                                    }
                                 }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -649,10 +652,12 @@ private fun SavedQueriesSection(
             text = { Text(tr(S.local_query_delete_confirm, q.name), fontSize = 14.sp, lineHeight = 20.sp) },
             confirmButton = {
                 LinkButton(onClick = {
-                    runCatching { com.kilon.agentvscreen.cmd.LocalQueries.delete(ctx, q) }
-                        .onSuccess { onChanged() }
-                        .onFailure { host.say(querySaveProblem(it as? Exception ?: RuntimeException(it))) }
                     askDelete = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { runCatching { com.kilon.agentvscreen.cmd.LocalQueries.delete(ctx, q) } }
+                            .onSuccess { onChanged() }
+                            .onFailure { host.say(querySaveProblem(it as? Exception ?: RuntimeException(it))) }
+                    }
                 }) { Text(tr(S.automation_delete), color = Palette.stopped) }
             },
             dismissButton = { LinkButton(onClick = { askDelete = null }) { Text(tr(S.app_picker_cancel)) } },

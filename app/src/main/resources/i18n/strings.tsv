@@ -698,7 +698,7 @@ field_changed	ui	页面、会话或副屏变了，或这次圈选已过期。请
 field_consent	ui	发送标签、结果和读取方式，不发图片和页面标识。提问的 agent 在本会话、这块副屏上 10 分钟内可以重读这一项。	Sends the label, the value and how it was read, not the picture or the page marker. The agent that asked can read this result again in this session on this background screen for 10 minutes.	ラベル、値、読み取り方法を送ります。画像やページの目印は送りません。質問したエージェントは、このセッションとバックグラウンド画面で 10 分間この結果を読み直せます。	Se envían la etiqueta, el valor y cómo se leyó, no la imagen ni el marcador de página. El agente que preguntó puede volver a leer este resultado en esta sesión y esta pantalla en segundo plano durante 10 minutos.
 field_label	ui	2/3  已选「{0}」。点它旁边或上下的标签。	2/3  Selected "{0}". Tap its label beside, above or below it.	2/3  「{0}」を選びました。横または上下にあるラベルをタップします。	2/3  Seleccionaste «{0}». Toca su etiqueta al lado, arriba o abajo.
 field_local	ui	圈选结果 · 只在本机	Select a result · stays on this phone	結果を選ぶ · この端末内のみ	Seleccionar un resultado · solo en este teléfono
-field_missing	ui	没有找到唯一的结果。检查页面标识和同一行的标签。	The result was not found. Check the page marker and the label on its row.	結果が見つかりません。ページの目印と同じ行のラベルを確認してください。	No se encontró el resultado. Comprueba el marcador de página y la etiqueta de su fila.
+field_missing	ui	没有找到唯一的结果。检查页面标识和结果旁边或上下的标签。	No unique result. Check the page marker and the label beside, above or below the result.	結果を特定できません。ページの目印と結果の横か上下のラベルを確認してください。	No hay un resultado único. Comprueba el marcador de página y la etiqueta al lado, encima o debajo del resultado.
 field_new_value	ui	结果变了，请核对新值。	The value changed. Check the new value.	値が変わりました。新しい値を確認してください。	El valor cambió. Comprueba el nuevo valor.
 field_notify	ui	打开副屏，圈选并核对一项结果。	Open the background screen to select and check a result.	バックグラウンド画面を開き、結果を選んで確認してください。	Abre la pantalla en segundo plano para seleccionar y comprobar un resultado.
 field_page	ui	3/3  点「{0}」上方能认出这一页的文字，比如楼层名。	3/3  Tap text above "{0}" that tells this page apart, such as a floor name.	3/3  「{0}」の上にある、このページを見分けられる文字（階の名前など）をタップします。	3/3  Toca el texto encima de «{0}» que identifica esta página, como el nombre de una planta.
@@ -903,6 +903,7 @@ local_query_repaired	ui	已保存版本 {0}，原来的版本也保留。查询�
 local_query_restore	ui	其他版本	Other revisions	他の版	Otras versiones
 local_query_result_option	ui	结果行	Result row	結果の行	Fila del resultado
 local_query_run	ui	刷新	Refresh	更新	Actualizar
+local_query_run_steps	ui	按 {0} 步运行	Run {0} step(s)	{0} ステップを実行	Ejecutar {0} paso(s)
 local_query_running	ui	正在刷新，随时可以停止。	Refreshing. You can stop at any time.	更新中です。いつでも止められます。	Actualizando. Puedes detenerla en cualquier momento.
 local_query_save	ui	另存为查询	Save as a query	クエリとして保存	Guardar como consulta
 local_query_save_failed	ui	没有完成。检查当前页面、你的选择和手机存储。	Could not finish. Check the current page, your choices and the phone's storage.	完了できませんでした。現在のページ、選んだ内容、端末の空き容量を確認してください。	No se pudo terminar. Comprueba la página actual, lo que elegiste y el almacenamiento del teléfono.
@@ -1136,8 +1137,10 @@ private_phone_deleted_query	ui	已删除的查询	A deleted query	削除した�
 private_phone_execute	ui	在这台手机上运行	Run on this phone	この端末で実行	Ejecutar en este teléfono
 private_phone_execute_hint	ui	只在你接管的这块副屏上按上面的步骤运行，结果不会自动发出。	Runs the steps above only on the background screen you took over. The result is not sent by itself.	引き継いだこのバックグラウンド画面でだけ上の手順を実行します。結果が自動で送られることはありません。	Ejecuta los pasos de arriba solo en la pantalla en segundo plano que controlas. El resultado no se envía solo.
 private_phone_grant	ui	开放这项查询	Expose this query	このクエリを公開	Exponer esta consulta
+private_phone_grant_failed	ui	未能开放查询。请检查配对、查询版本和授权状态。	Could not expose this query. Check the pairing, query version and permissions.	公開できませんでした。ペアリング、クエリのバージョン、権限を確認してください。	No se pudo exponer la consulta. Comprueba la vinculación, la versión y los permisos.
 private_phone_grant_report	ui	向 {3} 开放「{0}」里「{1}」的数值（单位：{2}），30 分钟内最多 5 次请求。对方能看到查询名。	Expose the number in "{1}" from "{0}" (unit: {2}) to {3}, for up to 5 requests in 30 minutes. They can see the query's name.	「{0}」の「{1}」の数値（単位：{2}）を {3} に公開します。30 分間で最大 5 回のリクエストです。相手にはクエリ名が見えます。	Exponer a {3} el número de «{1}» en «{0}» (unidad: {2}), hasta 5 solicitudes en 30 minutos. Verá el nombre de la consulta.
 private_phone_grant_what	ui	私人查询「{0}」 · {1}	Private query "{0}" · {1}	プライベートクエリ「{0}」 · {1}	Consulta privada «{0}» · {1}
+private_phone_granted	ui	已向这个配对开放查询	Query exposed to this pairing	このペアリングにクエリを公開しました	Consulta expuesta a esta vinculación
 private_phone_history	ui	记录	History	履歴	Historial
 private_phone_history_note	ui	只保存日期、状态和是哪个配对，不保存数值、截图或凭据。结果未知时先在原应用里看一下，不会自动重跑。	Only dates, states and the pairing are kept; never values, pictures or credentials. After an unknown outcome, check the app itself; nothing reruns by itself.	保存するのは日付、状態、ペアリングだけで、値、画像、認証情報は保存しません。結果が不明なときはアプリ自体で確認してください。自動で再実行はしません。	Solo se guardan fechas, estados y la vinculación; nunca valores, imágenes ni credenciales. Si el resultado es incierto, compruébalo en la propia app; nada se repite solo.
 private_phone_intro	ui	只开放你选的一个数值。每次请求都要你在手机上运行，看过结果后再决定是否分享。	Expose only a number you pick. Each request runs on the phone when you say so, and you decide whether to share the value after seeing it.	選んだ数値だけを公開します。リクエストのたびに端末で実行し、結果を見てから共有するか決めます。	Expón solo un número que elijas. Cada solicitud se ejecuta en el teléfono cuando tú lo decides, y decides si compartes el valor después de verlo.
@@ -1148,6 +1151,7 @@ private_phone_public_off	ui	公网接入关着，不能开放或运行查询。	
 private_phone_public_off_title	ui	公网接入未开启	Public access is off	公開アクセスがオフです	El acceso público está desactivado
 private_phone_requested	ui	{0} 请求「{1}」里的「{2}」。	{0} asked for "{2}" from "{1}".	{0} が「{1}」の「{2}」を求めています。	{0} pidió «{2}» de «{1}».
 private_phone_review	ui	查看请求	Review the request	リクエストを確認	Revisar la solicitud
+private_phone_revoke_failed	ui	撤销记录未能保存。请检查手机存储和当前授权状态。	Could not save the revocation record. Check storage and the current grant.	取り消し記録を保存できませんでした。ストレージと現在の権限を確認してください。	No se pudo guardar la revocación. Comprueba el almacenamiento y la autorización actual.
 private_phone_share	ui	分享这个数值	Share this number	この数値を共有	Compartir este número
 private_phone_title	ui	私人查询	Private queries	プライベートクエリ	Consultas privadas
 private_phone_unavailable	ui	这一步没有完成。请看下面的当前状态。	This step did not finish. See the current state below.	この操作は完了しませんでした。下の現在の状態を見てください。	Este paso no terminó. Consulta el estado actual abajo.

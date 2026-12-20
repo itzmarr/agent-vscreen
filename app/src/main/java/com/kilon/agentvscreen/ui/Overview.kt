@@ -91,6 +91,8 @@ import com.kilon.agentvscreen.host.Readiness
 import com.kilon.agentvscreen.host.ServiceControl
 import com.kilon.agentvscreen.host.Wake
 import com.kilon.agentvscreen.tr
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -490,10 +492,11 @@ private fun NeedsGroup() {
     // Private query requests wait here; tapping opens the app on the background screen directly (no manual detour).
     val privateBroker by com.kilon.agentvscreen.api.PrivateQueries.current.collectAsState()
     var privatePending by remember { mutableStateOf<List<com.kilon.agentvscreen.api.PrivatePhoneRun>>(emptyList()) }
-    ObserveUiUpdates(privateBroker, enabled = privateBroker != null, sources = listOfNotNull(privateBroker?.revision)) {
+    ObservePrivateQueries(privateBroker) {
         privatePending = withContext(Dispatchers.IO) { runCatching { privateBroker?.phone()?.pending.orEmpty() }.getOrDefault(emptyList()) }
     }
     val privateWaiting = privatePending.size
+    val scope = rememberCoroutineScope()
     val n = strongPending.size + asks.size + (if (review != null) 1 else 0) + given.size + queue.size + (if (privateWaiting > 0) 1 else 0)
     AnimatedVisibility(n > 0, enter = slideInVertically(tween(380)) { -it / 3 } + fadeIn(tween(300)) + expandVertically(tween(380)),
         exit = fadeOut(tween(220)) + shrinkVertically(tween(320))) {
@@ -534,27 +537,14 @@ private fun NeedsGroup() {
             }
             if (privateWaiting > 0) {
                 val first = privatePending.firstOrNull()
-                val manual = s.displayId != null && com.kilon.agentvscreen.core.ManualScreen.isManual(s.ownerSessionId)
                 val appLabel = first?.let { com.kilon.agentvscreen.core.VScreenOwnership.label(ctx, it.item.pkg) }
                 NeedCard(
                     tr(S.private_query_need_title, privateWaiting),
                     if (appLabel != null) tr(S.private_query_need_summary, first.item.name, appLabel) else tr(S.private_query_where),
                     tr(S.overview_review),
                     {
-                        if (manual || first == null) {
-                            MainDisplay.start(ctx, android.content.Intent(ctx, FullscreenActivity::class.java)
-                                .putExtra(FullscreenActivity.EXTRA_PRIVATE_QUERIES, true)
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                        } else {
-                            Thread {
-                                com.kilon.agentvscreen.core.ManualScreen.open(ctx.applicationContext, first.item.pkg)
-                                    .onSuccess {
-                                        MainDisplay.start(ctx, android.content.Intent(ctx, FullscreenActivity::class.java)
-                                            .putExtra(FullscreenActivity.EXTRA_PRIVATE_QUERIES, true)
-                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                                    }
-                                    .onFailure { err -> host.say(err.message ?: tr(S.fullscreen_activity_failed)) }
-                            }.apply { isDaemon = true; name = "vscreen-open-private-query" }.start()
+                        if (first != null) scope.launch {
+                            openQueryScreen(ctx, first.item.pkg).onFailure { host.say(it.message ?: tr(S.fullscreen_activity_failed)) }
                         }
                     },
                 )

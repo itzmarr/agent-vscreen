@@ -5,61 +5,19 @@ import androidx.compose.foundation.layout.offset
 import com.kilon.agentvscreen.steps
 import com.kilon.agentvscreen.tr
 
-import android.app.KeyguardManager
-import android.content.Context
-import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.Display
-import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.kilon.agentvscreen.api.PrivatePhoneState
-import com.kilon.agentvscreen.api.PrivateQueries
-import com.kilon.agentvscreen.api.PrivateRunState
-import com.kilon.agentvscreen.api.Tokens
-import com.kilon.agentvscreen.cmd.LocalQueries
-import com.kilon.agentvscreen.cmd.LocalQuery
-import com.kilon.agentvscreen.cmd.QueryReading
-import com.kilon.agentvscreen.cmd.QueryRefusal
-import com.kilon.agentvscreen.cmd.QueryRepairChoices
-import com.kilon.agentvscreen.cmd.QueryRun
-import com.kilon.agentvscreen.cmd.VScreenOffloadHandler
-import com.kilon.agentvscreen.cmd.captureField
-import com.kilon.agentvscreen.cmd.previewQueryRepair
-import com.kilon.agentvscreen.cmd.runLocalQuery
-import com.kilon.agentvscreen.cmd.saveQueryRepair
-import com.kilon.agentvscreen.core.BackgroundOperation.ActionError
 import com.kilon.agentvscreen.core.Control
 import com.kilon.agentvscreen.core.ManualScreen
-import com.kilon.agentvscreen.core.VScreenOwnership
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -180,10 +138,14 @@ class FullscreenActivity : PageActivity() {
     private fun paneOf(i: android.content.Intent?) = runCatching { Pane.valueOf(i?.getStringExtra(Surface.EXTRA) ?: "") }.getOrNull()
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent); teachAsk.intValue = intent.getIntExtra("teach_ask", -1); askOpen.intValue = intent.getIntExtra("ask", askOpen.intValue)
-        if (intent.getBooleanExtra(EXTRA_PRIVATE_QUERIES, false)) privateQueriesOpen.value = true
-        intent.getStringExtra(EXTRA_QUERY_ID)?.takeIf { it.isNotBlank() }?.let { queryIdOpen.value = it }
+        setIntent(intent)
+        openQueries(intent)
         paneOf(intent)?.let { pane.value = it; Surface.report(it) }
         sayNow.value = intent.getBooleanExtra(Surface.SAY, false); if (sayNow.value) BriefPlace.ball = false
+    }
+    private fun openQueries(intent: android.content.Intent) {
+        privateQueriesOpen.value = intent.getBooleanExtra(EXTRA_PRIVATE_QUERIES, false)
+        queryIdOpen.value = if (privateQueriesOpen.value) null else intent.getStringExtra(EXTRA_QUERY_ID)?.takeIf { it.isNotBlank() }
     }
     /** 1.4.0-beta12: opened from the floating window's 说一句: the card opens with its box. */
     private val sayNow = mutableStateOf(false)
@@ -207,8 +169,7 @@ class FullscreenActivity : PageActivity() {
         })
         teachAsk.intValue = intent.getIntExtra("teach_ask", -1)
         askOpen.intValue = intent.getIntExtra("ask", -1)
-        privateQueriesOpen.value = intent.getBooleanExtra(EXTRA_PRIVATE_QUERIES, false)
-        queryIdOpen.value = intent.getStringExtra(EXTRA_QUERY_ID)?.takeIf { it.isNotBlank() }
+        openQueries(intent)
         paneOf(intent)?.let { pane.value = it }
         sayNow.value = intent.getBooleanExtra(Surface.SAY, false); if (sayNow.value) BriefPlace.ball = false
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -295,8 +256,10 @@ class FullscreenActivity : PageActivity() {
         val openQueryId by queryIdOpen
         var localQuery by remember(session, s.generation) { mutableStateOf(false) }
         val querySheetOpen = (localQuery || queriesNow || openQueryId != null) && ManualScreen.isManual(session)
-        val fieldMark = remember { FieldMarkState() }
         val fieldAsk = req?.takeIf { it.kind == UserAsk.Kind.FIELD && !recording && prepId == null && !querySheetOpen }
+        val fieldMark = remember(session, s.generation, fieldAsk?.id) {
+            FieldMarkState().apply { if (fieldAsk != null) reset(fieldAsk.id) }
+        }
         val fieldSelecting = fieldAsk != null && !fieldMark.finding
         // Keep FLAG_SECURE and hide non-system overlays while picking a field or running/reviewing queries on this screen.
         DisposableEffect(fieldAsk != null || querySheetOpen) {
@@ -312,43 +275,14 @@ class FullscreenActivity : PageActivity() {
                 if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(false)
             }
         }
-        val fieldHandler = remember { VScreenOffloadHandler(applicationContext) }
-        LaunchedEffect(fieldAsk?.id, fieldMark.nonce, fieldMark.finding) {
-            val ask = fieldAsk ?: return@LaunchedEffect
-            if (fieldMark.finding) return@LaunchedEffect
-            fieldMark.reset(ask.id)
-            fieldMark.loading = true
-            val earlier = fieldMark.match
-            val shouldSend = fieldMark.sendPending
-            fieldMark.sendPending = false
-            fieldMark.problem = null
-            try {
-                val (fresh, current) = withContext(Dispatchers.IO) {
-                    val fresh = fieldHandler.captureField(session, s.generation)
-                    val current = earlier?.let { fresh.page.resolve(it.rule) }
-                    if (current != null) fresh.verify(session, current)
-                    fresh to current
-                }
-                fieldMark.capture = fresh
-                if (earlier == null) { fieldMark.picked = emptyList(); fieldMark.match = null }
-                if (current != null && earlier != null) {
-                    fieldMark.picked = listOf(current.value, current.label, current.page)
-                    fieldMark.match = current
-                    if (!current.confirms(earlier)) fieldMark.problem = tr(S.field_new_value)
-                    else if (shouldSend && ask.live) {
-                        UserAsk.answerField(this@FullscreenActivity, ask.id, current)
-                        if (ask.live) fieldMark.problem = tr(S.field_changed)
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                fieldMark.capture = null; fieldMark.clearPicks()
-                fieldMark.problem = (e as? ActionError)?.message ?: (e as? QueryRefusal)?.message ?: tr(S.field_unavailable)
-            } finally {
-                fieldMark.loading = false
+        if (fieldAsk != null) FieldSelectionRead(fieldMark, session, s.generation) { current ->
+            if (fieldAsk.live) {
+                UserAsk.answerField(this@FullscreenActivity, fieldAsk.id, current)
+                if (fieldAsk.live) fieldMark.problem = tr(S.field_changed)
             }
         }
+        val hideControls = fieldAsk != null || querySheetOpen
+        LaunchedEffect(hideControls) { if (hideControls) typing = false }
         // 1.4.0-beta5: every new request opens unfolded. The folded ball was kept from an earlier request (and folded
         // by itself during a lesson), so a lesson's Start and a text question's Send were hidden behind it.
         LaunchedEffect(req?.id, recording, prepId) { BriefPlace.ball = false; BriefPlace.open = true }
@@ -363,7 +297,6 @@ class FullscreenActivity : PageActivity() {
         }
         val mark = remember { MarkState() }
         val marking = req != null && !recording && (req.kind == UserAsk.Kind.POINT || req.kind == UserAsk.Kind.AREA) && !mark.finding && !takenOver
-        var fieldDrag by remember(fieldMark.capture) { mutableStateOf<Rect?>(null) }
         var picSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
         var picAt by remember { mutableStateOf(Offset.Zero) }
         val gi = WindowInsets.systemGestures
@@ -405,7 +338,7 @@ class FullscreenActivity : PageActivity() {
         Box(Modifier.fillMaxSize().background(Color(0xFF07080D))) {
             // The picture, fitted, with its border.
             BoxWithConstraints(Modifier.fillMaxSize().padding(top = with(density) { topEdge.toDp() } + 6.dp,
-                bottom = with(density) { (rowH + navBottom).toDp() } + 24.dp + 6.dp, start = 14.dp, end = 14.dp),
+                bottom = with(density) { ((if (hideControls) 0f else rowH) + navBottom).toDp() } + 24.dp + 6.dp, start = 14.dp, end = 14.dp),
                 contentAlignment = Alignment.Center) {
                 val aspect = Overlay.aspect()
                 val boxAspect = maxWidth / maxHeight
@@ -414,32 +347,13 @@ class FullscreenActivity : PageActivity() {
                 Box(Modifier.size(pw, ph).glowBorder(mode, 22.dp, width = 3.dp, pad = 10.dp)) {
                     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(Palette.ink).onSizeChanged { picSize = it }
                         .onGloballyPositioned { picAt = it.positionInWindow() }
-                        .pointerInput(session, takenOver, marking, fieldSelecting, fieldMark.capture, fieldMark.loading, fieldMark.match, edges) {
+                        .pointerInput(session, takenOver, marking, fieldSelecting, querySheetOpen, edges) {
+                            if (fieldSelecting || querySheetOpen) return@pointerInput
                             awaitEachGesture {
                                 val down = awaitFirstDown()
                                 // 1.4.0-beta11 (DESIGN §4.1): a finger that starts in the system's gesture area (home,
                                 // back, the status bar) is the system's: never sent to the screen, never a lesson step.
                                 if (takenOver && edges.has(down.position + picAt)) return@awaitEachGesture
-                                // Answering ask --field directly on the frozen captured frame inside the same screen frame.
-                                if (fieldSelecting) {
-                                    val cap = fieldMark.capture ?: return@awaitEachGesture
-                                    if (fieldMark.loading || fieldMark.match != null) return@awaitEachGesture
-                                    down.consume()
-                                    val start = down.position
-                                    try {
-                                        while (true) {
-                                            val ev = awaitPointerEvent()
-                                            val ch = ev.changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
-                                            val end = ch.position
-                                            val tap = (end - start).getDistance() < viewConfiguration.touchSlop
-                                            val bounds = fieldBounds(start, if (tap) start else end, size.width, size.height, cap.frame.width, cap.frame.height)
-                                            ch.consume()
-                                            if (!ch.pressed) { fieldMark.onBounds(bounds); break }
-                                            if (!tap) fieldDrag = bounds
-                                        }
-                                    } finally { fieldDrag = null }
-                                    return@awaitEachGesture
-                                }
                                 // 1.4.0-beta4: answering point / area: the finger marks the live picture instead.
                                 if (marking) {
                                     mark.a = down.position; mark.b = down.position
@@ -488,22 +402,7 @@ class FullscreenActivity : PageActivity() {
                             }
                         }) {
                         VScreenLiveFrame(session, Modifier.fillMaxSize())
-                        val fieldCap = if (fieldSelecting) fieldMark.capture else null
-                        if (fieldCap != null) {
-                            Image(fieldCap.frame.asImageBitmap(), tr(S.field_pick), Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                            Canvas(Modifier.fillMaxSize()) {
-                                val sx = size.width / fieldCap.frame.width
-                                val sy = size.height / fieldCap.frame.height
-                                fun drawBox(box: Rect, color: Color) {
-                                    val tl = Offset(box.left * sx, box.top * sy)
-                                    val sz = Size(box.width() * sx, box.height() * sy)
-                                    drawRect(color.copy(alpha = 0.20f), tl, sz)
-                                    drawRect(color, tl, sz, style = Stroke(2.5.dp.toPx()))
-                                }
-                                fieldMark.picked.forEachIndexed { i, cell -> drawBox(cell.box, fieldInk[i % fieldInk.size]) }
-                                fieldDrag?.let { drawBox(it, fieldInk[fieldMark.picked.size.coerceAtMost(2)]) }
-                            }
-                        }
+                        if (fieldSelecting) FieldSelectionFrame(fieldMark, Modifier.fillMaxSize())
                         if (fieldSelecting && fieldMark.loading) {
                             Box(Modifier.fillMaxSize().background(Color(0x6607080D)), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(color = Palette.asking)
@@ -548,7 +447,7 @@ class FullscreenActivity : PageActivity() {
                 val wide = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                 // 1.4.0-beta5: only when it helps: a landscape picture on an upright page, or the page already turned.
                 if (req == null && !typing && !recording && prepId == null && !s.userStopped) {
-                    if (ManualScreen.isManual(session) && takenOver) {
+                    if (!querySheetOpen && ManualScreen.isManual(session) && takenOver) {
                         Circle(Icons.Filled.Bookmarks, tr(S.local_query_title), Color(0x33FFFFFF)) { localQuery = true }
                         Spacer(Modifier.width(8.dp))
                     }
@@ -596,7 +495,7 @@ class FullscreenActivity : PageActivity() {
             // Bottom block: floats over the picture and rides on top of the keyboard.
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().navigationBarsPadding().padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (querySheetOpen) {
+                if (querySheetOpen) androidx.compose.runtime.key(s.generation, openQueryId, queriesNow) {
                     FullscreenQuerySheet(
                         generation = s.generation,
                         initialQueryId = openQueryId,
@@ -606,7 +505,7 @@ class FullscreenActivity : PageActivity() {
                 }
                 if (showCard && !querySheetOpen && !BriefPlace.ball && BriefPlace.bottom) RequestCard(req, session, recording, prepId != null && !recording, teachN ?: 0, paused, takenOver, mark, ::markReply,
                     onFold = { BriefPlace.ball = true }, onMove = { BriefPlace.bottom = false }, atBottom = true, startSaying = sayNow.value, fieldMark = fieldMark)
-                if (typing) {
+                if (typing && !hideControls) {
                     // 1.4.0-beta13 (rainbow): no box of ours: the keyboard button brings up the user's own keyboard,
                     // connected to an invisible editor that writes what the keyboard commits into the screen's focused
                     // field (FieldMirror, as the 1.3 box did). Closing the keyboard ends typing.
@@ -635,7 +534,7 @@ class FullscreenActivity : PageActivity() {
                         onKey = { k -> if (k == "enter") Teach.commitTyping(); vscreenUserInput(session) { Teach.key(k); VScreenShell.key(it, k) } },
                     ).also { view = it } }, Modifier.size(1.dp).alpha(0f))
                 }
-                Row(Modifier.onSizeChanged { rowH = it.height.toFloat() }.eatTouches().clip(RoundedCornerShape(30.dp)).background(Color(0xE612141C)).padding(horizontal = 8.dp, vertical = 7.dp),
+                if (!hideControls) Row(Modifier.onSizeChanged { rowH = it.height.toFloat() }.eatTouches().clip(RoundedCornerShape(30.dp)).background(Color(0xE612141C)).padding(horizontal = 8.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (takenOver) {
                         Circle(Icons.AutoMirrored.Filled.ArrowBack, tr(S.app_back), Color(0x22FFFFFF)) { vscreenUserInput(session) { Teach.key("back"); VScreenShell.key(it, "back") } }
@@ -670,385 +569,6 @@ class FullscreenActivity : PageActivity() {
     private fun androidx.compose.ui.input.pointer.PointerInputScope.map(p: Offset, w: Float, h: Float): Pair<Int, Int>? {
         val r = android.graphics.RectF(0f, 0f, w, h)
         return pictureToScreen(p.x.clampIn(0f, w - 1), p.y.clampIn(0f, h - 1), r)
-    }
-}
-
-private data class LiveQueryFacts(val signerChanged: Boolean, val appUpdated: Boolean)
-private data class LiveQueryRun(val item: LocalQuery, val option: Int, val epoch: Long, val cancel: AtomicBoolean = AtomicBoolean())
-private data class LiveQueryFix(val item: LocalQuery, val step: Int, val epoch: Long, val choices: QueryRepairChoices)
-
-/**
- * Translucent dark-glass overlay sheet anchored over the live background screen: keeps the live app visible above
- * while refreshing saved queries, repairing a broken step, or reviewing/running/sharing a pending private query
- * request. Managing pairings & full history lives on the native Miuix Agent and Lessons pages.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FullscreenQuerySheet(
-    generation: Long,
-    initialQueryId: String?,
-    startPrivate: Boolean,
-    onClose: () -> Unit,
-) {
-    val ctx = LocalContext.current
-    val actx = ctx.applicationContext
-    val view = LocalView.current
-    val scope = rememberCoroutineScope()
-    val life = LocalLifecycleOwner.current.lifecycle
-    val keyguard = remember(actx) { actx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager }
-    var load by remember { mutableIntStateOf(0) }
-    var tabPrivate by remember(startPrivate) { mutableStateOf(startPrivate) }
-    var items by remember { mutableStateOf<List<LocalQuery>?>(null) }
-    var facts by remember { mutableStateOf<Map<String, LiveQueryFacts>>(emptyMap()) }
-    var selected by remember(initialQueryId) { mutableStateOf(initialQueryId) }
-    var option by remember { mutableIntStateOf(0) }
-    var launch by remember { mutableStateOf<LiveQueryRun?>(null) }
-    val outcomes = remember { androidx.compose.runtime.mutableStateMapOf<String, QueryRun>() }
-    val readings = remember { androidx.compose.runtime.mutableStateMapOf<String, QueryReading>() }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf(false) }
-    var repair by remember { mutableStateOf<LiveQueryFix?>(null) }
-    val pendingRun by rememberUpdatedState(launch)
-
-    // Private query foreground & lifecycle guards.
-    val focused = remember { AtomicBoolean(view.hasWindowFocus()) }
-    val resumed = remember { AtomicBoolean(life.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    val primary = remember { AtomicBoolean(view.display?.displayId == Display.DEFAULT_DISPLAY) }
-    var isResumed by remember { mutableStateOf(resumed.get()) }
-    val tokens by Tokens.list.collectAsState()
-    val peers = remember(tokens) { tokens.filter { it.privateQueriesOnly && !it.revoked && !it.expired } }
-    val broker by produceState<com.kilon.agentvscreen.api.PrivateQueryBroker?>(null, actx) {
-        value = withContext(Dispatchers.IO) { runCatching { PrivateQueries.broker(actx) }.getOrNull() }
-    }
-    var privateState by remember { mutableStateOf<PrivatePhoneState?>(null) }
-    var privateReviewId by remember { mutableStateOf<String?>(null) }
-    var privateCancel by remember { mutableStateOf<AtomicBoolean?>(null) }
-    var privateBusy by remember { mutableStateOf(false) }
-    var privateErr by remember { mutableStateOf(false) }
-
-    fun foreground() = resumed.get() && focused.get() && primary.get() && keyguard?.isDeviceLocked == false
-    fun privateReady() = foreground() && BackgroundOperation.manualQueryReady(BackgroundOperation.state.value, generation, Control.epoch, held = true)
-
-    DisposableEffect(view, life) {
-        val beforeFilter = view.filterTouchesWhenObscured
-        view.filterTouchesWhenObscured = true
-        val focusListen = ViewTreeObserver.OnWindowFocusChangeListener {
-            focused.set(it)
-            primary.set(view.display?.displayId == Display.DEFAULT_DISPLAY)
-        }
-        val lifeListen = LifecycleEventObserver { _, event ->
-            val ok = life.currentState.isAtLeast(Lifecycle.State.RESUMED) && event != Lifecycle.Event.ON_PAUSE
-            resumed.set(ok); isResumed = ok
-            if (!ok) { pendingRun?.cancel?.set(true); privateCancel?.set(true) }
-        }
-        view.viewTreeObserver.addOnWindowFocusChangeListener(focusListen)
-        life.addObserver(lifeListen)
-        onDispose {
-            pendingRun?.cancel?.set(true)
-            privateCancel?.set(true)
-            resumed.set(false); focused.set(false); primary.set(false)
-            view.filterTouchesWhenObscured = beforeFilter
-            view.viewTreeObserver.takeIf { it.isAlive }?.removeOnWindowFocusChangeListener(focusListen)
-            life.removeObserver(lifeListen)
-        }
-    }
-
-    LaunchedEffect(load) {
-        try {
-            val (list, known) = withContext(Dispatchers.IO) {
-                val list = LocalQueries.list(ctx)
-                list to list.associate { q ->
-                    q.id to LiveQueryFacts(LocalQueries.signer(ctx, q.pkg) != q.signer, LocalQueries.appUpdated(ctx, q))
-                }
-            }
-            items = list; facts = known
-            if (selected != null && list.none { it.id == selected }) selected = null
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) {
-            com.kilon.agentvscreen.host.AppLogger.error("FullscreenQuerySheet", "load queries failed", e)
-            items = emptyList()
-            problem = tr(S.local_query_save_failed)
-        }
-    }
-
-    suspend fun refreshPrivate() {
-        val b = broker ?: return
-        try { privateState = withContext(Dispatchers.IO) { b.phone() } }
-        catch (e: CancellationException) { throw e }
-        catch (_: Exception) { privateState = null; privateErr = true }
-    }
-    ObserveUiUpdates(broker, enabled = broker != null, fallbackMs = null, sources = listOfNotNull(broker?.revision)) { refreshPrivate() }
-    LaunchedEffect(broker, privateState) {
-        val b = broker ?: return@LaunchedEffect
-        val wait = withContext(Dispatchers.IO) { b.nextDeadlineMs() } ?: return@LaunchedEffect
-        delay(wait + 50L)
-        refreshPrivate()
-    }
-
-    LaunchedEffect(launch) {
-        val go = launch ?: return@LaunchedEffect
-        try {
-            val result = withContext(NonCancellable + Dispatchers.IO) {
-                runLocalQuery(ctx, go.item, go.option, generation, go.epoch) { go.cancel.get() || !resumed.get() }
-            }
-            outcomes[go.item.id] = result
-            (result as? QueryRun.Read)?.let { readings[go.item.id] = it.value }
-        } finally { launch = null }
-    }
-
-    fun <T> updateQuery(action: () -> T, done: (T) -> Unit) {
-        editing = true; problem = null
-        scope.launch {
-            try { done(withContext(Dispatchers.IO) { action() }) }
-            catch (e: CancellationException) { throw e }
-            catch (e: Exception) { problem = querySaveProblem(e) }
-            finally { editing = false }
-        }
-    }
-
-    fun mutatePrivate(op: (com.kilon.agentvscreen.api.PrivateQueryBroker) -> Boolean) {
-        val b = broker ?: return
-        if (!foreground() || privateBusy) return
-        privateBusy = true; privateErr = false
-        scope.launch {
-            try {
-                if (!withContext(Dispatchers.IO) { foreground() && op(b) }) privateErr = true
-                refreshPrivate()
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { privateErr = true }
-            finally { privateBusy = false }
-        }
-    }
-
-    fun executePrivate(id: String) {
-        val b = broker ?: return
-        if (!privateReady() || privateBusy) return
-        privateBusy = true; privateErr = false
-        val ep = Control.epoch
-        val stop = AtomicBoolean()
-        privateCancel = stop
-        scope.launch {
-            try {
-                val ok = withContext(NonCancellable + Dispatchers.IO) {
-                    if (!privateReady() || ep != Control.epoch || stop.get()) return@withContext false
-                    val plan = b.begin(id) ?: return@withContext false
-                    try {
-                        val outcome = runLocalQuery(actx, plan.item, plan.output, generation, ep) {
-                            !foreground() || stop.get() || !b.canProceed(id)
-                        }
-                        if (foreground() && !stop.get()) b.finish(id, outcome) else b.deny(id)
-                    } catch (e: Exception) {
-                        runCatching { b.deny(id) }
-                        throw e
-                    }
-                    true
-                }
-                if (!ok) privateErr = true
-                refreshPrivate()
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { privateErr = true }
-            finally { privateCancel = null; privateBusy = false }
-        }
-    }
-
-    val pendingPrivate = privateState?.pending.orEmpty()
-    val loadedItems = items
-    val item = loadedItems?.firstOrNull { it.id == selected }
-    val cur = item?.current
-    val itemFacts = item?.let { facts[it.id] }
-    val shape = RoundedCornerShape(24.dp)
-
-    Column(
-        Modifier.fillMaxWidth().heightIn(max = 430.dp).eatTouches().glassDark(shape)
-            .border(1.dp, Glass.darkEdge, shape).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        // Header row: title / tab switch + close.
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassPill(tr(S.local_query_title), primary = !tabPrivate) { tabPrivate = false }
-            if (pendingPrivate.isNotEmpty() || startPrivate) {
-                val label = if (pendingPrivate.isNotEmpty()) "${tr(S.private_phone_title)} (${pendingPrivate.size})" else tr(S.private_phone_title)
-                GlassPill(label, primary = tabPrivate) { tabPrivate = true }
-            }
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.size(30.dp).clip(CircleShape).background(Glass.darkChip).clickable(enabled = !editing && !privateBusy) {
-                if (launch != null) launch?.cancel?.set(true)
-                else if (privateCancel != null) privateCancel?.set(true)
-                else onClose()
-            }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Close, tr(S.ask_activity_close), tint = Color.White, modifier = Modifier.size(16.dp))
-            }
-        }
-
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (tabPrivate) {
-                if (privateErr) Text(tr(S.private_phone_unavailable), color = Palette.stopped, fontSize = 12.5.sp)
-                if (privateCancel != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(tr(S.local_query_running), color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        GlassPill(tr(S.automation_cancel), primary = false) { privateCancel?.set(true) }
-                    }
-                }
-                if (pendingPrivate.isEmpty() && privateCancel == null) {
-                    Text(tr(S.private_phone_no_pending), color = Color(0x99FFFFFF), fontSize = 13.sp)
-                }
-                pendingPrivate.forEach { waiting ->
-                    val record = waiting.record
-                    val field = waiting.item.current.outputs[waiting.output]
-                    val who = peers.firstOrNull { it.id == record.peer }?.name ?: tr(S.settings_unknown)
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Glass.darkChip)
-                        .border(1.dp, Palette.asking.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(tr(S.private_phone_requested, who, waiting.item.name, field.label), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(queryWhenText(ctx, record.createdAt) + " · " + privateRunLabel(record.state), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
-                        if (record.state == PrivateRunState.QUEUED && !privateBusy) {
-                            if (privateReviewId == record.id) {
-                                Text(VScreenOwnership.label(ctx, waiting.item.pkg) + " · " + tr(S.local_query_version, waiting.item.active), color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                                waiting.item.current.taps.forEachIndexed { i, step ->
-                                    Text(tr(S.local_query_step, i + 1, step.target) + " · " + step.marker, color = Color(0xB3FFFFFF), fontSize = 12.sp)
-                                }
-                                Text(tr(S.private_phone_execute_hint), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    GlassPill(tr(S.private_phone_execute), primary = true, modifier = Modifier.weight(1f)) {
-                                        privateReviewId = null; executePrivate(record.id)
-                                    }
-                                    GlassPill(tr(S.ask_activity_deny), primary = false) {
-                                        privateReviewId = null; mutatePrivate { b -> b.deny(record.id); true }
-                                    }
-                                }
-                            } else {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    GlassPill(tr(S.private_phone_review), primary = true, modifier = Modifier.weight(1f)) { privateReviewId = record.id }
-                                    GlassPill(tr(S.ask_activity_deny), primary = false) { mutatePrivate { b -> b.deny(record.id); true } }
-                                }
-                            }
-                        }
-                        val value = waiting.preview
-                        if (value != null && !privateBusy) {
-                            Text(tr(S.private_phone_verify, plainNumber(value.number), value.unit), color = Palette.takeover, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                GlassPill(tr(S.private_phone_share), primary = true, modifier = Modifier.weight(1f)) {
-                                    mutatePrivate { b ->
-                                        b.publish(record.id, value).also {
-                                            if (it) com.kilon.agentvscreen.host.Audit.security("private_query_share", "$who ${waiting.item.name}")
-                                        }
-                                    }
-                                }
-                                GlassPill(tr(S.ask_activity_deny), primary = false) { mutatePrivate { b -> b.deny(record.id); true } }
-                            }
-                        }
-                    }
-                }
-            } else {
-                problem?.let { Text(it, color = Palette.stopped, fontSize = 12.5.sp) }
-                if (loadedItems == null) {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Palette.asking, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                    }
-                } else if (item == null || cur == null) {
-                    if (loadedItems.isEmpty()) Text(tr(S.local_query_empty), color = Color(0x99FFFFFF), fontSize = 13.sp)
-                    loadedItems.forEach { q ->
-                        val appName = remember(q.pkg) { VScreenOwnership.label(ctx, q.pkg) }
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Glass.darkChip)
-                                .clickable { problem = null; repair = null; selected = q.id; option = 0 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(q.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(appName + " · " + tr(S.local_query_version, q.active), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
-                            }
-                            readings[q.id]?.let { v ->
-                                Text(v.value, color = Palette.takeover, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                } else {
-                    val appName = remember(item.pkg) { VScreenOwnership.label(ctx, item.pkg) }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(item.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(appName + " · " + tr(S.local_query_version, cur.number), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
-                        if (loadedItems.size > 1 && launch == null && !editing) {
-                            Text(tr(S.local_query_all), color = Palette.standby, fontSize = 12.sp,
-                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { selected = null; repair = null; problem = null }.padding(horizontal = 6.dp, vertical = 3.dp))
-                        }
-                    }
-                    if (itemFacts?.signerChanged == true) Text(tr(S.local_query_signer_changed), color = Palette.stopped, fontSize = 12.sp)
-                    else if (itemFacts?.appUpdated == true) Text(tr(S.local_query_app_updated), color = Palette.asking, fontSize = 12.sp)
-                    if (cur.outputs.size > 1 && launch == null && !editing) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            cur.outputs.forEachIndexed { idx, out ->
-                                GlassPill(out.label, primary = idx == option) { option = idx; problem = null; repair = null }
-                            }
-                        }
-                    }
-                    val outcome = outcomes[item.id]
-                    readings[item.id]?.let { value ->
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Glass.darkChip).padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(value.label + "  " + value.value, color = Palette.takeover, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text(tr(if (outcome is QueryRun.Read) S.local_query_checked else S.local_query_last_checked,
-                                queryWhenText(ctx, value.checkedAt),
-                                tr(if (value.source == "ocr") S.local_query_source_ocr else S.local_query_source_tree)),
-                                color = Color(0x99FFFFFF), fontSize = 11.5.sp)
-                        }
-                    }
-                    val active = launch
-                    val fail = outcome as? QueryRun.Halt
-                    if (active != null) Text(tr(S.local_query_running), color = Color(0xCCFFFFFF), fontSize = 13.sp)
-                    if (fail != null && active == null) {
-                        Text(queryHaltReason(fail.code), color = Palette.stopped, fontSize = 12.5.sp)
-                        if (fail.step != null || fail.dispatched > 0)
-                            Text(tr(S.local_query_halt_at, (fail.step ?: (cur.taps.size - 1)) + 1, fail.dispatched), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
-                        if (fail.canRepair && fail.step != null && repair == null && !editing && itemFacts?.signerChanged != true) {
-                            GlassPill(tr(S.local_query_repair_step, fail.step + 1), primary = false) {
-                                val n = fail.step; val e = Control.epoch
-                                updateQuery({ previewQueryRepair(ctx, item, n, generation, e) }) { repair = LiveQueryFix(item, n, e, it) }
-                            }
-                        }
-                    }
-                    repair?.let { fix ->
-                        val old = fix.item.current.taps[fix.step]
-                        var mark by remember(fix) { mutableStateOf(old.marker.takeIf { it in fix.choices.markers } ?: fix.choices.markers.singleOrNull()) }
-                        var next by remember(fix) { mutableStateOf(old.target.takeIf { it in fix.choices.targets }) }
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Glass.darkChip).padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(tr(S.local_query_fix_hint, old.target), color = Color.White, fontSize = 12.5.sp)
-                            Text(tr(S.local_query_marker), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                fix.choices.markers.take(8).forEach { m -> GlassPill(m, primary = mark == m) { mark = m } }
-                            }
-                            Text(tr(S.local_query_target), color = Color(0x99FFFFFF), fontSize = 11.5.sp)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                fix.choices.targets.take(10).forEach { t -> GlassPill(t, primary = next == t) { next = t } }
-                            }
-                            val revised = mark?.let { p -> next?.let { t -> old.copy(marker = p, target = t) } }
-                            val valid = revised != null && runCatching { LocalQueries.repairPlan(item, fix.step, revised) }.isSuccess
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                GlassPill(tr(S.local_query_save_revision), primary = valid && !editing, modifier = Modifier.weight(1f)) {
-                                    if (!valid || editing) return@GlassPill
-                                    val step = revised
-                                    updateQuery({ saveQueryRepair(ctx, fix.item, fix.step, step, generation, fix.epoch) }) {
-                                        repair = null; outcomes.remove(item.id); load++; problem = tr(S.local_query_repaired, it.active)
-                                    }
-                                }
-                                GlassPill(tr(S.automation_cancel), primary = false) { repair = null }
-                            }
-                        }
-                    }
-                    if (active == null && repair == null && !editing && itemFacts?.signerChanged != true) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GlassPill(tr(S.local_query_run), primary = isResumed, modifier = Modifier.weight(1f)) {
-                                if (!isResumed) return@GlassPill
-                                problem = null; outcomes.remove(item.id)
-                                launch = LiveQueryRun(item, option, Control.epoch)
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

@@ -2956,7 +2956,7 @@ internal fun blockedBlocks(done: List<String>, notes: Notes, pkg: String): Nativ
     notes.add("APP_BLOCKED", tr(S.vscreen_act_the_screen_shows_which_the, pkg))
     sb.append("\n" + Blocks.meanwhile + "\n" + tr(S.vscreen_act_not_read_the_user_blocked, pkg) + "\n\n" + Blocks.now + " $pkg\n" +
         tr(S.vscreen_act_not_read_the_user_blocked_2) + "\n\n" + Blocks.notes + "\n")
-    notes.list.forEach { sb.append("- ").append(it.line()).append('\n') }
+    notes.list.forEach { sb.append("- ").append(it.fencedLine()).append('\n') }
     val data = org.json.JSONObject().put("outcome", "refused").put("done", org.json.JSONArray(done)).put("screen", org.json.JSONObject().put("app", pkg).put("blocked", true))
         .put("notes", org.json.JSONArray(notes.list.map { it.json() }))
     return NativeOffloadResult(1, sb.toString(), "APP_BLOCKED", data, softFail = true)

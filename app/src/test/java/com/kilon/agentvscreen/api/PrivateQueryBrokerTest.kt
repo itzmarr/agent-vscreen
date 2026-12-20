@@ -216,15 +216,53 @@ class PrivateQueryBrokerTest {
         val e = allow()
         val r = ask(e)
         b.begin(r.id); b.finish(r.id, read())
+        val beforePreviewExpiry = b.revision.value
         offset(PrivateQueryBroker.PREVIEW_MS)
         assertFalse(b.publish(r.id, PrivateNumber(8.0, "个")))
+        assertTrue(b.revision.value > beforePreviewExpiry)
         assertEquals(PrivateRunState.CHECKED, b.status(peer, r.id).state)
         val second = ask(e)
         b.begin(second.id); b.finish(second.id, read())
         assertTrue(b.publish(second.id, PrivateNumber(8.0, "个")))
+        val beforeReleaseExpiry = b.revision.value
         offset(PrivateQueryBroker.RESULT_MS)
         assertNull(b.status(peer, second.id).value)
+        assertTrue(b.revision.value > beforeReleaseExpiry)
+        assertEquals(PrivateQueryBroker.GRANT_MS - PrivateQueryBroker.PREVIEW_MS - PrivateQueryBroker.RESULT_MS, b.nextDeadlineMs())
         assertNull(b.begin(second.id))
+    }
+
+    private fun blockJournalWrites() {
+        check(dir.deleteRecursively())
+        dir.writeText("not a directory")
+    }
+
+    @Test fun failedRevokeWriteStillStopsExecutionAndDropsPublishedValue() {
+        val endpoint = allow()
+        val done = ask(endpoint)
+        b.begin(done.id); b.finish(done.id, read())
+        assertTrue(b.publish(done.id, PrivateNumber(8.0, "个")))
+        val running = ask(endpoint)
+        assertNotNull(b.begin(running.id))
+        val revision = b.revision.value
+        blockJournalWrites()
+        assertThrows(Exception::class.java) { b.revoke(endpoint.id) }
+        assertTrue(b.revision.value > revision)
+        assertFalse(b.canProceed(running.id))
+        assertTrue(b.directory(peer).isEmpty())
+        assertTrue(b.phone().pending.isEmpty())
+        assertNull(b.status(peer, done.id).value)
+        assertEquals(PrivateRunState.UNKNOWN, b.status(peer, running.id).state)
+    }
+
+    @Test fun failedCheckedWriteNeverExposesPreview() {
+        val run = ask(allow())
+        assertNotNull(b.begin(run.id))
+        blockJournalWrites()
+        assertThrows(Exception::class.java) { b.finish(run.id, read()) }
+        assertNull(b.phone().pending.single().preview)
+        assertFalse(b.status(peer, run.id).waitingShare)
+        assertFalse(b.publish(run.id, PrivateNumber(8.0, "个")))
     }
 
     @Test fun publicAccessStopLocksDownQueuedAndAttemptedWork() {

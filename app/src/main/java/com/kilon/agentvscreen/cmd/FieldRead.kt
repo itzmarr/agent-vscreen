@@ -34,11 +34,11 @@ internal class FieldCapture(
     /** The drawn words agree with the tree for the page marker and the button (or each word of a row). */
     internal fun visualProof(step: QueryTap, hit: El): Boolean =
         (if (hit.textBoxes.isEmpty()) visualContains(hit) else page.innerShown(hit)) &&
-            page.routeContext().singleOrNull { it.text == step.marker }?.let { visualContains(it) } == true
+            page.routeContext().singleOrNull { fieldWordsAgree(it.text, step.marker) }?.let { visualContains(it) } == true
 
     /** What must not change by a single pixel before a tap: the marker, the button and the words on it. */
     internal fun anchors(step: QueryTap, hit: El): List<Rect> =
-        listOfNotNull(page.routeContext().singleOrNull { it.text == step.marker }?.box, hit.box) + hit.textBoxes
+        listOfNotNull(page.routeContext().singleOrNull { fieldWordsAgree(it.text, step.marker) }?.box, hit.box) + hit.textBoxes
 
     internal fun visualContext(): List<El> = words.orEmpty().map {
         El(0, ScreenText.clean(it.text, maxLen = 0), it.box, false)
@@ -375,8 +375,8 @@ private fun verifyLocalButton(
     val row = hit.textBoxes.isNotEmpty()
     // A text button says the words itself; a row or card is named by the plain words inside it.
     fun named(n: com.kilon.agentvscreen.core.A11yTree.Node) =
-        if (row) n.info.text.isNullOrBlank() && n.info.contentDescription.isNullOrBlank() && innerWords(n) == step.target
-        else exact(n.info.text) == step.target
+        if (row) n.info.text.isNullOrBlank() && n.info.contentDescription.isNullOrBlank() && fieldWordsAgree(innerWords(n), step.target)
+        else fieldWordsAgree(exact(n.info.text).orEmpty(), step.target)
     val candidates = tree.nodes.filter { n ->
         n.visible && n.info.packageName?.toString() == pkg && (!row || d.toFrame(n.box) == hit.box) && named(n)
     }
@@ -412,7 +412,7 @@ internal fun previewQueryRepair(
     val capture = with(VScreenOffloadHandler(context.applicationContext)) { captureField(sid, generation, item.pkg) }
     // Only the page the run stopped on: the same activity, still showing the step's marker.
     if (!capture.page.shows(existing.activity, existing.marker)) refuseQuery("NOT_AT_START", S.local_query_wrong_page)
-    fun once(els: List<El>) = els.groupBy { it.text }.values.mapNotNull { it.singleOrNull() }
+    fun once(els: List<El>) = els.groupBy { fieldWordKey(it.text) }.values.mapNotNull { it.singleOrNull() }
         .filter { it.fromA11y && LocalQueries.text(it.text) }
     val markers = once(capture.page.routeContext()).filter { it.plain && capture.visualContains(it) }
     val targets = once(capture.page.routeTargets()).filter {
@@ -421,7 +421,7 @@ internal fun previewQueryRepair(
     }
     capture.verify(sid, emptyList())
     requireRepairScreen(context, item, generation, epoch)
-    QueryRepairChoices(markers.map { it.text }.take(24), targets.map { it.text }.take(24))
+    QueryRepairChoices(markers.map { it.text }, targets.map { it.text })
 }
 
 internal fun saveQueryRepair(

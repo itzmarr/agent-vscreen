@@ -2,16 +2,11 @@ package com.kilon.agentvscreen.ui
 
 import android.app.Activity
 import android.content.Context
-import android.graphics.Rect
 import android.view.WindowManager
 import android.widget.Toast
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,19 +48,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -74,16 +62,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kilon.agentvscreen.S
 import com.kilon.agentvscreen.api.PrivateRunState
-import com.kilon.agentvscreen.cmd.El
-import com.kilon.agentvscreen.cmd.FieldCapture
 import com.kilon.agentvscreen.cmd.FieldMatch
 import com.kilon.agentvscreen.cmd.FieldRule
 import com.kilon.agentvscreen.cmd.LocalQueries
 import com.kilon.agentvscreen.cmd.QueryRefusal
 import com.kilon.agentvscreen.cmd.Teach
 import com.kilon.agentvscreen.cmd.TeachLine
-import com.kilon.agentvscreen.cmd.VScreenOffloadHandler
-import com.kilon.agentvscreen.cmd.captureField
 import com.kilon.agentvscreen.cmd.saveLocalQueryFromLesson
 import com.kilon.agentvscreen.core.BackgroundOperation.ActionError
 import com.kilon.agentvscreen.core.Control
@@ -127,6 +111,10 @@ internal fun ReviewPane(r: Teach.Result, screenGone: Boolean, onLeave: () -> Uni
     var queryStatus by remember(r) { mutableStateOf<String?>(null) }
 
     val queryGroup = r.query
+    val markers = remember(r) {
+        mutableStateListOf<String?>().apply { queryGroup?.taps?.forEach { add(it.markers.singleOrNull()) } }
+    }
+    var querySaved by remember(r) { mutableStateOf(false) }
     if (pickingOutput && queryGroup != null && !screenGone) {
         LocalFieldSelectPane(
             session = r.session,
@@ -135,7 +123,7 @@ internal fun ReviewPane(r: Teach.Result, screenGone: Boolean, onLeave: () -> Uni
             onPicked = { result ->
                 val more = queryOutputs + result.rule
                 val first = more.first()
-                if (more.map { it.label }.distinct().size != more.size || result.rule.activity != first.activity ||
+                if (more.map { com.kilon.agentvscreen.cmd.fieldWordKey(it.label) }.distinct().size != more.size || result.rule.activity != first.activity ||
                     result.rule.page != first.page || result.rule.numeric != first.numeric || result.rule.unit != first.unit) {
                     queryStatus = tr(S.local_query_option_conflict)
                 } else {
@@ -174,6 +162,9 @@ internal fun ReviewPane(r: Teach.Result, screenGone: Boolean, onLeave: () -> Uni
                         name = name,
                         canKeep = keep.size == r.lines.size && checks.isEmpty(),
                         outputs = queryOutputs,
+                        markers = markers,
+                        saved = querySaved,
+                        onSaved = { querySaved = true },
                         status = queryStatus,
                         onPickOutput = { pickingOutput = true },
                         onRemoveOutput = { idx -> queryOutputs = queryOutputs.filterIndexed { n, _ -> n != idx }; queryStatus = null },
@@ -192,7 +183,9 @@ internal fun ReviewPane(r: Teach.Result, screenGone: Boolean, onLeave: () -> Uni
         Row(Modifier.fillMaxWidth().glassSheet(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // 1.4.0-beta11: discarding asks once more (it cannot be undone).
-            TextButton(onClick = { if (sure) { discard(ctx, r); onLeave() } else sure = true }) {
+            if (querySaved) TextButton(onClick = { Teach.clearResult(ctx); onLeave() }) {
+                Text(tr(S.connect_done), fontWeight = FontWeight.SemiBold)
+            } else TextButton(onClick = { if (sure) { discard(ctx, r); onLeave() } else sure = true }) {
                 Text(if (sure) tr(S.asks_discard_for_sure) else tr(S.asks_discard), color = if (sure) Palette.stopped else Color.Unspecified)
             }
             Spacer(Modifier.weight(1f))
@@ -287,6 +280,9 @@ private fun QueryDraftCard(
     name: String,
     canKeep: Boolean,
     outputs: List<FieldRule>,
+    markers: MutableList<String?>,
+    saved: Boolean,
+    onSaved: () -> Unit,
     status: String?,
     onPickOutput: () -> Unit,
     onRemoveOutput: (Int) -> Unit,
@@ -294,13 +290,6 @@ private fun QueryDraftCard(
 ) {
     val group = lesson.query ?: return
     val ctx = LocalContext.current
-    // Pre-select the sole marker when a page only offers one unique marker; otherwise let the user tap a chip.
-    val markers = remember(lesson) {
-        mutableStateListOf<String?>().also { list ->
-            group.taps.forEach { step -> list.add(step.markers.singleOrNull()) }
-        }
-    }
-    var saved by remember(lesson) { mutableStateOf(false) }
     var request by remember(lesson) { mutableStateOf<QuerySave?>(null) }
 
     LaunchedEffect(request) {
@@ -310,7 +299,7 @@ private fun QueryDraftCard(
             withContext(Dispatchers.IO) {
                 saveLocalQueryFromLesson(ctx, lesson, save.name, save.markers, save.outputs, save.epoch) { job?.isActive == false }
             }
-            saved = true
+            onSaved()
             onStatus(tr(S.local_query_saved))
         } catch (e: CancellationException) {
             throw e
@@ -329,17 +318,17 @@ private fun QueryDraftCard(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(tr(S.local_query_step, i + 1, step.target), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        step.markers.take(10).forEach { choice ->
+                        step.markers.forEach { choice ->
                             val picked = markers[i] == choice
                             val shape = RoundedCornerShape(50)
                             Box(
                                 Modifier.clip(shape)
                                     .background(if (picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
                                     .border(1.dp, if (picked) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
-                                    .clickable { markers[i] = choice }
+                                    .clickable(enabled = request == null) { markers[i] = choice }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                             ) {
-                                Text(choice, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                Text(choice, fontSize = 12.5.sp,
                                     color = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal)
                             }
@@ -400,14 +389,10 @@ private fun LocalFieldSelectPane(
     onClose: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val handler = remember { VScreenOffloadHandler(ctx.applicationContext) }
-    var captured by remember { mutableStateOf<FieldCapture?>(null) }
-    var picked by remember { mutableStateOf<List<El>>(emptyList()) }
-    var match by remember { mutableStateOf<FieldMatch?>(null) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var nonce by remember { mutableStateOf(1) }
-    var confirmAfterRead by remember { mutableStateOf(false) }
+    val selection = remember(session, generation, onlyActivity) { FieldMarkState().apply { reset(0) } }
+    val picked = selection.picked
+    val match = selection.match
+    val loading = selection.loading
 
     // Keep FLAG_SECURE active while selecting a result from the frozen page.
     DisposableEffect(ctx) {
@@ -416,39 +401,7 @@ private fun LocalFieldSelectPane(
         onDispose { win?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
-    LaunchedEffect(nonce) {
-        if (nonce == 0) return@LaunchedEffect
-        loading = true
-        val earlier = match
-        val shouldConfirm = confirmAfterRead
-        confirmAfterRead = false
-        problem = null
-        try {
-            val (fresh, current) = withContext(Dispatchers.IO) {
-                val fresh = handler.captureField(session, generation, onlyActivity.substringBefore('/'))
-                if (onlyActivity != fresh.page.activity)
-                    throw ActionError("NOT_AT_START", tr(S.local_query_wrong_page))
-                val current = earlier?.let { fresh.page.resolve(it.rule) }
-                if (current != null) fresh.verify(session, current)
-                fresh to current
-            }
-            captured = fresh
-            if (earlier == null) { picked = emptyList(); match = null }
-            if (current != null && earlier != null) {
-                picked = listOf(current.value, current.label, current.page)
-                match = current
-                if (!current.confirms(earlier)) problem = tr(S.field_new_value)
-                else if (shouldConfirm) onPicked(current)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            captured = null; picked = emptyList(); match = null
-            problem = (e as? ActionError)?.message ?: (e as? QueryRefusal)?.message ?: tr(S.field_unavailable)
-        } finally {
-            loading = false
-        }
-    }
+    FieldSelectionRead(selection, session, generation, onlyActivity, onPicked)
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -458,10 +411,10 @@ private fun LocalFieldSelectPane(
                 Text(tr(S.local_query_pick_output), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(tr(S.field_local), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = { if (!loading) { confirmAfterRead = false; nonce++ } }) {
+            IconButton(onClick = { selection.requestRead() }, enabled = !loading) {
                 Icon(Icons.Filled.Refresh, tr(S.field_read))
             }
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr(S.ask_activity_close)) }
+            IconButton(onClick = { selection.clearPicks(); onClose() }) { Icon(Icons.Filled.Close, tr(S.ask_activity_close)) }
         }
 
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).glass(RoundedCornerShape(22.dp)).padding(14.dp),
@@ -471,95 +424,34 @@ private fun LocalFieldSelectPane(
                 Text(res.value.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text(tr(S.field_preview, res.page.text, res.label.text), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                val hint = when (picked.size) {
-                    0 -> tr(S.field_value)
-                    1 -> tr(S.field_label, picked[0].text)
-                    else -> tr(S.field_page, picked[1].text)
-                }
-                Text(hint, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(selection.hint(), fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
-            problem?.let { Text(it, fontSize = 12.5.sp, color = Palette.stopped) }
+            selection.problem?.let { Text(it, fontSize = 12.5.sp, color = Palette.stopped) }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-            val image = captured
-            if (image != null) {
-                FramedFieldCanvas(image, picked, enabled = !loading && match == null) { bounds ->
-                    try {
-                        val cell = image.page.pick(bounds)
-                        if (picked.size == 2) match = image.page.select(picked[0], picked[1], cell)
-                        picked = picked + cell
-                        problem = null
-                    } catch (e: ActionError) {
-                        problem = e.message
-                    }
-                }
+            selection.capture?.frame?.let { bitmap ->
+                val shape = RoundedCornerShape(20.dp)
+                FieldSelectionFrame(selection, Modifier.shadow(16.dp, shape).clip(shape)
+                    .border(1.dp, Color(0x33FFFFFF), shape).aspectRatio(bitmap.width.toFloat() / bitmap.height))
             }
             if (loading) CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
 
         Row(Modifier.fillMaxWidth().glassSheet(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { picked = picked.dropLast(1); match = null; problem = null }, enabled = !loading && picked.isNotEmpty()) {
+            TextButton(onClick = selection::undoPick, enabled = picked.isNotEmpty()) {
                 Text(tr(S.field_undo_pick))
             }
             if (picked.size > 1) {
-                TextButton(onClick = { picked = emptyList(); match = null; problem = null }, enabled = !loading) {
+                TextButton(onClick = selection::clearPicks) {
                     Text(tr(S.field_reset))
                 }
             }
             Spacer(Modifier.weight(1f))
-            Button(enabled = !loading && match != null, onClick = { confirmAfterRead = true; nonce++ }, modifier = Modifier.height(48.dp)) {
+            Button(enabled = !loading && match != null, onClick = { selection.requestRead(sendAfter = true) }, modifier = Modifier.height(48.dp)) {
                 Text(tr(S.local_query_keep_output), fontWeight = FontWeight.SemiBold)
             }
-        }
-    }
-}
-
-@Composable
-private fun FramedFieldCanvas(capture: FieldCapture, picked: List<El>, enabled: Boolean, onPick: (Rect) -> Unit) {
-    val bitmap = capture.frame
-    val callback by rememberUpdatedState(onPick)
-    var drag by remember(capture) { mutableStateOf<Rect?>(null) }
-    Box(
-        Modifier
-            .shadow(16.dp, RoundedCornerShape(20.dp))
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(20.dp))
-            .aspectRatio(bitmap.width.toFloat() / bitmap.height)
-            .pointerInput(capture, enabled) {
-                if (!enabled) return@pointerInput
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    down.consume()
-                    val start = down.position
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
-                            val end = change.position
-                            val tap = (end - start).getDistance() < viewConfiguration.touchSlop
-                            val bounds = fieldBounds(start, if (tap) start else end, size.width, size.height, bitmap.width, bitmap.height)
-                            change.consume()
-                            if (!change.pressed) { callback(bounds); break }
-                            if (!tap) drag = bounds
-                        }
-                    } finally { drag = null }
-                }
-            },
-    ) {
-        Image(bitmap.asImageBitmap(), tr(S.field_pick), Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
-        Canvas(Modifier.matchParentSize()) {
-            val sx = size.width / bitmap.width
-            val sy = size.height / bitmap.height
-            fun mark(box: Rect, color: Color) {
-                val origin = Offset(box.left * sx, box.top * sy)
-                val extent = Size(box.width() * sx, box.height() * sy)
-                drawRect(color.copy(alpha = 0.20f), origin, extent)
-                drawRect(color, origin, extent, style = Stroke(2.5.dp.toPx()))
-            }
-            picked.forEachIndexed { i, cell -> mark(cell.box, fieldInk[i % fieldInk.size]) }
-            drag?.let { mark(it, fieldInk[picked.size.coerceAtMost(2)]) }
         }
     }
 }
@@ -582,10 +474,12 @@ internal fun queryHaltReason(code: String): String = tr(when (code) {
     "AMBIGUOUS" -> S.field_ambiguous
     "UNSAFE_STEP" -> S.local_query_not_a_button
     "CANCELLED", "USER_STOPPED" -> S.local_query_cancelled
-    "STALE_QUERY", "CONTROL_CHANGED", "FIELD_CHANGED" -> S.local_query_stale
+    "STALE_QUERY", "STALE_ELEMENT" -> S.local_query_stale
+    "CONTROL_CHANGED" -> S.local_query_own_screen
     "SIGNER_CHANGED" -> S.local_query_signer_changed
-    "STALE_ELEMENT", "TIMEOUT" -> S.local_query_timeout
-    "SECURE_SCREEN" -> S.field_secure_screen
+    "QUERY_TIMEOUT" -> S.local_query_timeout
+    "CONFIRM_PENDING", "SCOPE_DENIED" -> S.local_query_needs_manual
+    "INPUT_FAILED" -> S.local_query_unknown_effect
     "APP_PARKED" -> S.field_screen_asleep
     "OCR_DOWN", "NO_FRAME" -> S.field_unavailable
     else -> S.local_query_failed
