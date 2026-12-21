@@ -249,7 +249,11 @@ object ShotStore {
         val cut = System.currentTimeMillis()
         Thread({
             try { Thread.sleep(graceMs) } catch (e: InterruptedException) { return@Thread }
-            runCatching { dir(ctx).listFiles()?.filter { it.name.startsWith("vscreen_") && it.lastModified() <= cut }?.forEach { it.delete() } }
+            runCatching {
+                dir(ctx).listFiles()
+                    ?.filter { it.name.startsWith("vscreen_") && !it.name.startsWith("vscreen_lesson_") && it.lastModified() <= cut }
+                    ?.forEach { it.delete() }
+            }
         }, "vscreen-shots-clear").apply { isDaemon = true }.start()
     }
 

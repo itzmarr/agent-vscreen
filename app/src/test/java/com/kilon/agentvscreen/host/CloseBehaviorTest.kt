@@ -2,10 +2,9 @@ package com.kilon.agentvscreen.host
 
 import android.content.Intent
 import com.kilon.agentvscreen.host.CloseBehavior.EffectiveAction
-import com.kilon.agentvscreen.host.CloseBehavior.FullscreenClose
 import com.kilon.agentvscreen.host.CloseBehavior.NotificationClose
-import com.kilon.agentvscreen.host.CloseBehavior.OverlayClose
 import com.kilon.agentvscreen.host.CloseBehavior.RecentsClose
+import com.kilon.agentvscreen.host.CloseBehavior.WindowClose
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -26,8 +25,7 @@ class CloseBehaviorTest {
         CloseBehavior.setExcludeFromRecents(app, false)
         CloseBehavior.setRecentsClose(app, RecentsClose.AUTO)
         CloseBehavior.setNotificationClose(app, NotificationClose.AUTO)
-        CloseBehavior.setOverlayClose(app, OverlayClose.END_RUN)
-        CloseBehavior.setFullscreenClose(app, FullscreenClose.END_RUN)
+        CloseBehavior.setWindowClose(app, WindowClose.END_RUN)
     }
 
     @Test fun issue145ExcludeFromRecentsPersistsCleanly() {
@@ -39,16 +37,11 @@ class CloseBehaviorTest {
         assertFalse(CloseBehavior.excludeFromRecents(app))
     }
 
-    @Test fun modeAwareDefaultsMatchUserExpectationsAcrossAllEntryPoints() {
-        // On-Demand (HIDDEN): recents swipe, notification close, overlay ×, fullscreen × ALL end the current run
-        // cleanly and sleep without bricking the app into BLOCKED.
+    @Test fun modeAwareDefaultsMatchUserExpectationsAcrossAllThreeEntryPoints() {
         assertEquals(EffectiveAction.END_RUN, CloseBehavior.resolveRecents(ServiceControl.State.HIDDEN, RecentsClose.AUTO))
         assertEquals(EffectiveAction.END_RUN, CloseBehavior.resolveNotification(ServiceControl.State.HIDDEN, NotificationClose.AUTO))
-        assertEquals(EffectiveAction.END_RUN, CloseBehavior.resolveOverlay(OverlayClose.END_RUN))
-        assertEquals(EffectiveAction.END_RUN, CloseBehavior.resolveFullscreen(FullscreenClose.END_RUN))
+        assertEquals(EffectiveAction.END_RUN, CloseBehavior.resolveWindow(WindowClose.END_RUN))
 
-        // Always-On (ON): recents swipe keeps running (anti-accidental swipe), notification close sleeps on demand
-        // (clears persistent notification while preserving wake & bookings!), overlay × ends current run.
         assertEquals(EffectiveAction.KEEP_RUNNING, CloseBehavior.resolveRecents(ServiceControl.State.ON, RecentsClose.AUTO))
         assertEquals(EffectiveAction.SLEEP_ON_DEMAND, CloseBehavior.resolveNotification(ServiceControl.State.ON, NotificationClose.AUTO))
     }
@@ -58,24 +51,21 @@ class CloseBehaviorTest {
         Prefs.setBlocked(app, false)
         assertEquals(ServiceControl.State.HIDDEN, ServiceControl.now(app))
 
-        // Recents swipe in On-Demand -> stays HIDDEN and wakeable!
         CloseBehavior.onRecentsSwiped(app)
         assertEquals(ServiceControl.State.HIDDEN, ServiceControl.now(app))
         assertFalse(Prefs.blocked(app))
         assertTrue(ServiceControl.wake(app, "after recents swipe"))
 
-        // Notification ACTION_STOP via NoteActions in On-Demand -> stays HIDDEN and wakeable!
         NoteActions().onReceive(app, Intent(app, NoteActions::class.java).setAction(HostService.ACTION_STOP))
         assertEquals(ServiceControl.State.HIDDEN, ServiceControl.now(app))
         assertFalse(Prefs.blocked(app))
         assertTrue(ServiceControl.wake(app, "after notification close"))
 
-        // Overlay × in On-Demand -> stays HIDDEN and wakeable!
-        val msg = CloseBehavior.onOverlayClose(app)
+        val msg = CloseBehavior.onWindowClose(app)
         assertTrue(msg.isNotBlank())
         assertEquals(ServiceControl.State.HIDDEN, ServiceControl.now(app))
         assertFalse(Prefs.blocked(app))
-        assertTrue(ServiceControl.wake(app, "after overlay close"))
+        assertTrue(ServiceControl.wake(app, "after window close"))
     }
 
     @Test fun alwaysOnNotificationDefaultSleepsToOnDemandAndExplicitShutdownBlocks() {
@@ -83,13 +73,11 @@ class CloseBehaviorTest {
         Prefs.setBlocked(app, false)
         assertEquals(ServiceControl.State.ON, ServiceControl.now(app))
 
-        // Always-On + default NotificationClose.AUTO -> SLEEP_ON_DEMAND (HIDDEN, still wakeable!).
         CloseBehavior.onNotificationClose(app)
         assertEquals(ServiceControl.State.HIDDEN, ServiceControl.now(app))
         assertFalse(Prefs.blocked(app))
         assertTrue(ServiceControl.wake(app, "after sleep on demand"))
 
-        // Explicit SHUTDOWN -> transitions to BLOCKED and refuses wake.
         CloseBehavior.setNotificationClose(app, NotificationClose.SHUTDOWN)
         CloseBehavior.onNotificationClose(app)
         assertEquals(ServiceControl.State.BLOCKED, ServiceControl.now(app))

@@ -341,42 +341,40 @@ cli_connect_unreachable	cli	无法连接手机，未检查授权。请检查服�
 cli_connect_unsigned	cli	服务器已接受令牌，但未验证响应签名。	The server accepted the token, but the response was not verified by signature.	サーバーはトークンを受理しましたが、応答署名は確認していません。	El servidor aceptó el token, pero no se verificó la firma de la respuesta.
 cli_connect_user_stopped	cli	agent 已被用户停止，请在手机上查看。	The user stopped the agent. Check it on the phone.	ユーザーがエージェントを停止しました。端末で確認してください。	El usuario detuvo el agente. Revísalo en el teléfono.
 cli_connect_verification_no_write	cli	严格安装验证未通过，未替换现有文件。	Strict installation verification failed. Existing files were not replaced.	厳密なインストールの確認に失敗しました。既存ファイルは置き換えていません。	Falló la verificación de la instalación estricta. No se reemplazaron los archivos existentes.
-close_behavior_entry_summary	ui	最近任务隐藏、划掉卡片、通知栏与悬浮窗关闭动作	Hide from recents, swipe, notification and window close actions	履歴非表示・タスク削除・通知・小窓の閉じる動作	Ocultar en recientes y acciones al cerrar
-close_behavior_exclude_recents_summary	ui	应用卡片不出现在最近任务列表中，后台服务照常运行，防止误划清理（需打开时从桌面或通知栏进入）	Keep the app card out of Recents while background service runs normally (reopen from launcher or notification)	アプリのカードを履歴に表示せず、バックグラウンドサービスを維持します（ホームや通知から再表示）	Oculta la tarjeta en Recientes mientras el servicio sigue activo (abre desde el lanzador o la notificación)
+close_behavior_exclude_recents_short_summary	ui	后台服务照常运行，防止误划清理	Background service stays active	バックグラウンドは継続	El servicio sigue activo
 close_behavior_exclude_recents_title	ui	从最近任务中隐藏	Hide from recents	最近のアプリに表示しない	Ocultar de recientes
-close_behavior_full_end_run	ui	关闭副屏（按需模式同步休眠）（推荐）	Close screen & sleep if On-Demand (recommended)	副画面を閉じる（オンデマンド時は即待機・推奨）	Cerrar pantalla y reposar en Bajo demanda (recomendado)
-close_behavior_full_release_only	ui	仅关闭当前副屏	Close current screen only	現在の副画面だけ閉じる	Solo cerrar pantalla actual
-close_behavior_full_summary	ui	控制全屏查看副屏时点击右上角关闭键后的收尾方式	What happens when tapping × in fullscreen background screen view	全画面表示の右上 × を押した時の動作	Qué ocurre al pulsar × en pantalla completa
-close_behavior_full_title	ui	全屏副屏点击 × 时	Fullscreen screen × button	全画面の × ボタン	Botón × de pantalla completa
 close_behavior_note_auto	ui	跟随运行模式（推荐）	Follow service mode (recommended)	動作モードに合わせる（推奨）	Seguir modo del servicio (recomendado)
 close_behavior_note_btn_end_run	ui	结束本次	End run	今回を終了	Finalizar
 close_behavior_note_btn_sleep	ui	按需休眠	Sleep	待機へ	Reposo
 close_behavior_note_btn_sleep_remote	ui	休眠（远程离线）	Sleep (remote off)	待機（遠隔オフ）	Reposo (remoto off)
-close_behavior_note_summary	ui	默认按需模式结束本次唤醒、常开模式切到按需休眠，保留下次唤起与预约	Default: ends run in On-Demand, sleeps to On-Demand in Always-On; keeps wake & schedules	既定：オンデマンド時は今回を終了、常時オン時はオンデマンド待機へ移行	Por defecto: finaliza en Bajo demanda o pasa a reposo manteniendo horarios
-close_behavior_note_title	ui	通知栏点击关闭时	Notification close button	通知の閉じるボタン	Botón cerrar de la notificación
-close_behavior_overlay_end_run	ui	结束本次运行（推荐）	End current run (recommended)	今回の実行を終了（推奨）	Finalizar ejecución actual (recomendado)
-close_behavior_overlay_hide	ui	仅隐藏悬浮窗（AI 后台继续）	Hide window only (AI keeps working)	小窓だけ隠す（AIは継続）	Solo ocultar ventana (IA continúa)
-close_behavior_overlay_summary	ui	默认结束本次副屏运行并回待命/休眠，不再偷偷留在后台继续跑	Default: ends current run and returns to standby/sleep instead of hiding in background	既定：今回の副画面実行を終了して待機します（裏で動かし続けません）	Por defecto: finaliza la ejecución actual en lugar de ocultarse en segundo plano
-close_behavior_overlay_title	ui	悬浮窗点击 × 时	Floating window × button	小窓の × ボタン	Botón × de la ventana flotante
+close_behavior_note_opt_auto_sub	ui	按需模式：结束本次唤醒；常开模式：切到按需休眠	On-Demand: ends run; Always-On: sleeps on demand	オンデマンド：今回を終了／常時オン：オンデマンド待機へ	Bajo demanda: finaliza; Siempre activo: reposo bajo demanda
+close_behavior_note_title	ui	通知栏关闭	Notification close	通知の閉じる	Cerrar desde notificación
+close_behavior_opt_end_run_sub	ui	关闭当前副屏；按需模式立刻休眠，保留下次唤起与预约	Closes screen & sleeps immediately in On-Demand; keeps wake & schedules	副画面を閉じます（オンデマンド時は即待機、起動待機と予約を維持）	Cierra la pantalla y reposa en Bajo demanda manteniendo horarios
+close_behavior_opt_shutdown_sub	ui	停用全部后台服务、远程与预约，下次需手动开启	Stops all background services, remote access, and schedules	全サービス・遠隔・予約を完全停止（次回は手動でオン）	Detiene todo, acceso remoto y horarios hasta reactivar
+close_behavior_opt_sleep_sub	ui	清除常驻通知并转为按需休眠，保留本机唤起与预约	Clears ongoing notification and switches to On-Demand standby	常駐通知を消してオンデマンド待機へ移行（起動待機と予約を維持）	Quita la notificación y pasa a Bajo demanda manteniendo horarios
 close_behavior_preview_hidden	ui	不显示在最近任务	Hidden from Recents	履歴に非表示	Oculto en Recientes
 close_behavior_recents_auto	ui	跟随运行模式（推荐）	Follow service mode (recommended)	動作モードに合わせる（推奨）	Seguir modo del servicio (recomendado)
-close_behavior_recents_hidden_note	ui	当前已从最近任务隐藏；关闭上方开关后此选项生效	Currently hidden from Recents; takes effect if you show it again	現在は履歴から非表示です。上の設定をオフにすると有効になります	Oculto en Recientes; se aplica si vuelves a mostrarlo
-close_behavior_recents_summary	ui	默认在按需模式下结束本次运行并休眠，在常开模式下保持后台运行	Default: ends current run and sleeps in On-Demand mode; keeps running in Always-On mode	既定：オンデマンド時は今回の実行を終了して待機、常時オン時は継続	Por defecto: termina la ejecución y reposa en Bajo demanda; sigue en Siempre activo
-close_behavior_recents_title	ui	划掉最近任务卡片时	When swiped from Recents	履歴からスワイプした時	Al deslizar en Recientes
-close_behavior_section_actions	ui	各入口关闭键行为	Close button actions	各画面の閉じるボタン	Acciones de botones de cierre
+close_behavior_recents_opt_auto_sub	ui	按需模式：结束本次并休眠；常开模式：后台继续	On-Demand: ends run & sleeps; Always-On: keeps running	オンデマンド：終了して待機／常時オン：継続	Bajo demanda: finaliza y reposa; Siempre activo: sigue
+close_behavior_recents_opt_keep_sub	ui	只移除卡片，服务与副屏按当前模式照常运行	Removes the card only; service and screen keep running	カードだけ消し、サービスと副画面は継続します	Solo quita la tarjeta; el servicio sigue activo
+close_behavior_recents_title	ui	划掉卡片时	Swipe card away	カード削除時	Al deslizar tarjeta
+close_behavior_section_actions	ui	关闭按钮	Close buttons	閉じるボタン	Botones de cierre
 close_behavior_section_preview	ui	当前生效预览 · {0}	Active preview · {0}	現在の有効動作 · {0}	Vista previa actual · {0}
 close_behavior_section_recents	ui	最近任务	Recents	最近のアプリ	Recientes
 close_behavior_shield_link	ui	自定义关闭与最近任务行为 ›	Customize close & recents behavior ›	終了・履歴表示の挙動を設定 ›	Personalizar cierre y recientes ›
-close_behavior_summary_hidden_from_recents	ui	已从最近任务中隐藏 · 自定义各入口关闭行为	Hidden from recents · customize close actions	履歴から非表示中 · 各ボタンの閉じる動作を設定	Oculto en recientes · personalizar cierre
+close_behavior_short_auto	ui	跟随模式	Follow mode	モード連動	Seguir modo
+close_behavior_short_end_run	ui	结束本次	End run	今回を終了	Finalizar
+close_behavior_short_hide	ui	仅隐藏窗口	Hide window	小窓を隠す	Solo ocultar
+close_behavior_short_keep	ui	后台继续	Keep running	バックグラウンド継続	Seguir activo
+close_behavior_short_shutdown	ui	彻底关闭	Shut down	完全終了	Apagar
+close_behavior_short_sleep	ui	按需休眠	Sleep	待機へ	Reposo
 close_behavior_toast_ended_and_sleeping	ui	已结束本次运行并休眠，下次仍可按需唤起	Ended and sleeping; ready for next on-demand wake	実行を終了して待機しました（次回も自動起動可）	Finalizado y en reposo; listo para despertar bajo demanda
 close_behavior_toast_run_ended	ui	已结束本次副屏运行	Current background run ended	今回の副画面実行を終了しました	Ejecución actual finalizada
 close_behavior_toast_service_off	ui	服务已彻底关闭	Service shut down	サービスを完全終了しました	Servicio apagado
-close_behavior_verb_end_run	ui	结束本次运行	End current run	今回の実行を終了	Finalizar ejecución actual
-close_behavior_verb_hide_window	ui	仅隐藏悬浮窗	Hide floating window only	小窓のみ非表示	Solo ocultar ventana
-close_behavior_verb_keep_running	ui	后台继续运行	Keep running in background	バックグラウンド継続	Seguir en segundo plano
-close_behavior_verb_shutdown	ui	彻底关闭服务	Shut down service	サービスを完全終了	Apagar servicio
-close_behavior_verb_sleep_on_demand	ui	切到按需休眠	Sleep on demand	オンデマンド待機へ	Pasar a reposo bajo demanda
-close_behavior_wake_guarantee	ui	说明：「结束本次运行」与「切到按需休眠」均保留本机端口唤醒与全部预约闹钟，下次命令或定时到达时仍可自动拉起；只有选择「彻底关闭服务」才会停用所有唤醒与预约。	Note: 'End current run' and 'Sleep on demand' both keep local wake and scheduled alarms active. Only 'Shut down service' disables all automatic wakes and schedules.	補足：「今回の実行を終了」「オンデマンド待機」はどちらも起動待機と予約アラームを維持します。「サービスを完全終了」を選んだ場合のみすべて停止します。	Nota: «Finalizar ejecución actual» y «Reposo bajo demanda» mantienen activos el despertar local y los horarios. Solo «Apagar servicio» detiene todo.
+close_behavior_wake_guarantee	ui	「结束本次」与「按需休眠」均保留本机唤起与预约闹钟；彻底停用请选择「彻底关闭」。	'End run' and 'Sleep' both keep local wake and schedules active. Only 'Shut down' disables everything.	「今回を終了」「待機へ」は起動待機と予約を維持します。完全停止は「完全終了」を選択。	«Finalizar» y «Reposo» mantienen el despertar y los horarios; solo «Apagar» detiene todo.
+close_behavior_window_opt_end_run	ui	结束本次（推荐）	End run (recommended)	今回を終了（推奨）	Finalizar (recomendado)
+close_behavior_window_opt_end_run_sub	ui	关闭当前副屏；按需模式同时休眠，下次仍可自动唤起	Closes screen (and sleeps if On-Demand); ready for next wake	副画面を閉じます（オンデマンド時は即待機、次回も自動起動可）	Cierra la pantalla y reposa si está en Bajo demanda
+close_behavior_window_opt_hide_sub	ui	隐藏悬浮窗，AI 继续在后台操作（通知栏可重新显示）	Hides the floating window while AI keeps working in background	小窓だけ隠し、AIは裏で続行します（通知から再表示可）	Oculta la ventana flotante mientras la IA sigue trabajando
+close_behavior_window_title	ui	副屏窗口 ×	Screen window ×	副画面ウィンドウ ×	Ventana de pantalla ×
 cloudflared_a_waf_bot_protection_or	ui	这个域名上的 WAF、机器人防护或 Access 规则拦下了访问。为这个子域名关闭“机器人对抗模式”等防护，或单独放行。	A WAF, bot protection or Access rule on this hostname blocked it. Turn off Bot Fight Mode and similar protection for this subdomain, or allow it.	このホスト名の WAF、ボット対策、Access ルールにブロックされました。このサブドメインの Bot Fight Mode などの保護をオフにするか、許可してください。	Una regla de WAF, protección contra bots o Access de este nombre de host bloqueó el acceso. Desactiva Bot Fight Mode y otras protecciones similares para este subdominio, o permite el acceso.
 cloudflared_built_in_cloudflare_component_missing	ui	内置 Cloudflare 组件缺失（{0}）	Built-in Cloudflare component missing ({0})	内蔵 Cloudflare コンポーネントがありません（{0}）	Falta el componente integrado de Cloudflare ({0})
 cloudflared_cannot_reach_cloudflare_its_edge	ui	连不上 Cloudflare：查不到 Cloudflare 的接入地址。检查网络；开着代理 VPN 时，把 Agent-VScreen 设为直连或分流放行。	Cannot reach Cloudflare: its edge addresses could not be looked up. Check the network; with a proxy VPN on, let Agent-VScreen bypass it.	Cloudflare に接続できません：エッジのアドレスを解決できませんでした。ネットワークを確認し、プロキシ VPN がオンなら Agent-VScreen を除外してください。	No se puede conectar con Cloudflare: no se pudieron resolver sus direcciones de acceso. Revisa la red; si hay una VPN con proxy activa, configura Agent-VScreen para que la omita.
@@ -725,7 +723,6 @@ control_the_user_took_over_the	agent	用户接管了副屏，这一步没有做�
 detector_built_in_small_model	ui	内置小模型	Built-in small model	内蔵の小型モデル	Modelo pequeño integrado
 detector_downloading	ui	下载中 {0}%	Downloading {0}%	ダウンロード中{0}%	Descargando {0}%
 detector_enable_icon_finder	ui	开启无字图标识别	Enable icon finder	アイコン検出を有効化	Activar detector de iconos
-detector_finds_buttons_and_icons_without	ui	识别没有文字标签的按钮和图标	Finds buttons and icons without text labels	文字ラベルのないボタンやアイコンを見つけます	Detecta botones e iconos sin etiqueta de texto
 detector_finds_tappable_items_without_words	ui	在本机找出图标、×、开关这类没有文字的可点目标，agent 的元素列表里会多出“（无文字 图标）”，可以直接 tap #编号。	Finds tappable items without words (icons, ×, switches) on this phone; the agent's element list gains "(no text icon)" entries it can tap by #number.	この端末で文字のないタップ可能な要素（アイコン、×、スイッチ）を見つけます。エージェントの要素リストに「（文字なしアイコン）」が追加され、#番号でタップできます。	Detecta en este teléfono elementos tocables sin texto (iconos, ×, interruptores); la lista de elementos del agente incluirá entradas "(icono sin texto)" que se pueden tocar con tap #número.
 detector_i_understand_turn_on	ui	已了解，开启	I understand, turn on	理解したのでオンにする	Entendido, activar
 detector_icon_without_text_detection	ui	无字图标识别	Icon without text detection	文字のないアイコンの検出	Detección de iconos sin texto
@@ -877,7 +874,6 @@ kept_share_conflicts	ui	{0} 项与本机同名但内容不同：	{0} have the sa
 kept_share_damaged	ui	文件已损坏或被修改（校验不符）	The file is damaged or was modified (checksum mismatch)	ファイルが破損しているか変更されています（チェックサム不一致）	El archivo está dañado o se modificó (la suma de verificación no coincide)
 kept_share_done	ui	导入完成：新增 {0} 项，替换 {1} 项，跳过 {2} 项	Import complete: {0} added, {1} replaced, {2} skipped	インポート完了：追加 {0} 件、置き換え {1} 件、スキップ {2} 件	Importación completada: {0} añadidos, {1} reemplazados, {2} omitidos
 kept_share_empty	ui	文件中没有可导入的内容	The file has nothing to import	インポートできる内容がありません	El archivo no contiene nada que importar
-kept_share_entry_summary	ui	分享到其他设备，或从文件导入	Share to another device, or import from a file	他のデバイスに共有、またはファイルからインポート	Compartir con otro dispositivo o importar desde un archivo
 kept_share_export	ui	导出	Export	エクスポート	Exportar
 kept_share_failed	ui	无法读取文件	Could not read the file	ファイルを読み込めません	No se pudo leer el archivo
 kept_share_footer	ui	导出文件不含令牌、配对信息和截图，疑似密钥和联系方式会被隐去。	Exported files never include tokens, pairing data or screenshots. Anything that looks like a key or contact detail is hidden.	エクスポートしたファイルにはトークン、ペアリング情報、スクリーンショットは含まれません。キーや連絡先らしき文字列は伏せられます。	Los archivos exportados no incluyen tokens, datos de vinculación ni capturas de pantalla. Todo lo que parezca una clave o un dato de contacto se oculta.
@@ -1572,7 +1568,6 @@ service_control_the_user_turned_the_service	ui	用户关闭了服务	the user tu
 service_control_will_not_start_automatically_use	ui	不会自动启动，点右上角电源键重新打开	Will not start automatically; use the power button at the top to turn it on	自動では起動しません。右上の電源ボタンでオンにしてください	No se iniciará automáticamente; usa el botón de encendido de la parte superior para activarlo
 settings_a_routine_is_a_procedure	ui	示教是你在副屏上录制并保存的操作流程。agent 用 act "use 名称" 调用；点开可查看每一步，不再需要的可删除。⏎⏎示教在全屏页面录制：由 agent 用 teach 发起请求，或你接管后手动开始录制。	A routine is a procedure you recorded on the background screen and saved. An agent calls it with act "use name"; open one to see its steps, and delete those you no longer need.⏎⏎Routines are recorded on the full-screen page: an agent requests one with teach, or you take over and start recording.	お手本とは、バックグラウンド画面で記録して保存した手順です。エージェントは act "use 名前" で呼び出します。開くと手順を確認でき、不要になったものは削除できます。⏎⏎お手本は全画面ページで記録します：エージェントが teach で依頼するか、自分で操作を引き継いで記録を始めます。	Una rutina es un procedimiento que grabaste en la pantalla en segundo plano y guardaste. Un agente la invoca con act "use nombre"; ábrela para ver sus pasos y elimina las que ya no necesites.⏎⏎Las rutinas se graban en una página de pantalla completa: un agente la solicita con teach, o tú tomas el control e inicias la grabación manualmente.
 settings_a_token_is_an_agent	ui	令牌是 agent 的访问凭据，持有令牌即可在副屏上操作你的应用，请只提供给信任的 agent。服务只接受本机请求（开启远程后还接受你 Tailscale 网络内的设备），拒绝所有网页发起的调用。重新生成主令牌后旧令牌立即失效，使用它的 agent 需重新接入。	A token is an agent's credential: whoever holds it can operate your apps on the background screen, so give it only to agents you trust. The service accepts only this phone (and, with remote access on, devices in your Tailscale network) and refuses all calls from web pages. Regenerating the main token invalidates the old one at once; agents using it must connect again.	トークンはエージェントの認証情報です。持っている人はバックグラウンド画面でアプリを操作できるので、信頼できるエージェントにだけ渡してください。サービスはこの端末（リモートアクセスがオンなら Tailscale ネットワーク内の端末も）からの要求だけを受け付け、Web ページからの呼び出しはすべて拒否します。メイントークンを再生成すると古いトークンはすぐに無効になり、それを使っているエージェントは接続し直す必要があります。	Un token es la credencial de acceso de un agente: quien lo tenga puede usar tus apps en la pantalla en segundo plano, así que compártelo solo con agentes de confianza. El servicio solo acepta solicitudes de este teléfono (y, con el acceso remoto activado, de dispositivos de tu red de Tailscale) y rechaza todas las llamadas iniciadas desde páginas web. Al regenerar el token principal, el anterior deja de funcionar de inmediato y los agentes que lo usan deben volver a conectarse.
-settings_a_turn_ends_after_this	ui	无新命令超过此时长，本轮任务结束	A turn ends after this long with no new command	新しいコマンドがないままこの時間が経つとターンが終了します	La ronda termina tras este tiempo sin comandos nuevos
 settings_a_turn_ends_when_the	ui	agent 超过该时长未发送新命令即视为本轮任务结束：副屏随后进入省电暂停，10 分钟后释放。agent 也可以用 vscreen done 立即结束本轮。该时长同时决定“本轮任务内”许可的有效期。	A turn ends when the agent sends no command for this long: the screen then pauses to save power and is released 10 minutes later. The agent can end a turn at once with vscreen done. This length also sets how long a "This turn" allowance lasts.	エージェントがこの時間コマンドを送らないとターンが終わります。画面は省電力のため一時停止し、10分後に解放されます。エージェントは vscreen done ですぐにターンを終えられます。この長さは「このターン」の許可が続く時間にもなります。	Una ronda termina cuando el agente no envía ningún comando durante este tiempo: la pantalla entra en pausa para ahorrar energía y se libera 10 minutos después. El agente también puede terminar la ronda de inmediato con vscreen done. Este tiempo también define cuánto dura un permiso "Esta ronda".
 settings_about	ui	关于项目	About	概要	Acerca del proyecto
 settings_about_floating_window	ui	悬浮窗说明	About floating window	フローティングウィンドウについて	Acerca de la ventana flotante
@@ -1589,8 +1584,6 @@ settings_applies_only_to_the_background	ui	仅作用于副屏，不影响你自�
 settings_apps_on_the_background_screen	ui	副屏中的应用不通过手机扬声器播放声音（如视频、直播）。应用移到主屏或副屏释放时恢复声音；App 异常退出后，下次连接时自动恢复。	Apps on the background screen do not play sound through the phone (videos, live streams). Sound returns when an app moves to the main screen or the screen is released; after a crash it is restored on the next connection.	バックグラウンド画面のアプリは端末から音を出しません（動画、ライブ配信など）。アプリがメイン画面に移るか画面が解放されると音が戻り、クラッシュ後は次の接続時に復元されます。	Las apps de la pantalla en segundo plano no reproducen sonido por el altavoz del teléfono (vídeos, transmisiones en vivo). El sonido se restablece cuando una app pasa a la pantalla principal o se libera la pantalla; tras un cierre inesperado, se restablece en la siguiente conexión.
 settings_background_recording	ui	后台录制	Background recording	バックグラウンド録画	Grabación en segundo plano
 settings_background_screen	ui	副屏	Background screen	バックグラウンド画面	Pantalla en segundo plano
-settings_background_screen_muting_off_manage	ui	副屏静音已关闭 · 可单独管理各应用	Background-screen muting off · manage apps individually	バックグラウンド画面のミュートはオフ · アプリごとに管理できます	Silencio de la pantalla en segundo plano desactivado · administra cada app por separado
-settings_background_screen_muting_on_manage	ui	副屏静音已开启 · 可单独管理各应用	Background-screen muting on · manage apps individually	バックグラウンド画面のミュートはオン · アプリごとに管理できます	Silencio de la pantalla en segundo plano activado · administra cada app por separado
 settings_battery_temperature	ui	电池温度	Battery temperature	バッテリー温度	Temperatura de la batería
 settings_beta	ui	测试版 {0}	Beta {0}	ベータ{0}	Beta {0}
 settings_betas_and_releases	ui	测试版（含正式版）	Betas (and releases)	ベータ版（正式版を含む）	Betas (y versiones estables)
@@ -1607,7 +1600,6 @@ settings_cooling	ui	冷却等待	Cooling	冷却中	Enfriando
 settings_copy_token	ui	复制令牌	Copy token	トークンをコピー	Copiar token
 settings_current_status	ui	当前状态	Current status	現在の状態	Estado actual
 settings_current_version	ui	当前版本 {0}	Current version {0}	現在のバージョン {0}	Versión actual {0}
-settings_default_handling_of_each_action	ui	各档位对每类操作的默认处理；具体档位在各 agent 页面中设置	Default handling of each action type per level; set per agent on its page	各レベルでの操作の種類ごとの既定の扱い。レベルはエージェントごとのページで設定します	Tratamiento predeterminado de cada tipo de acción por nivel; el nivel se define en la página de cada agente
 settings_detected	ui	检测到 {0} · 	Detected {0} · 	{0}を検出 · 	Detectado {0} · 
 settings_diagnostics	ui	诊断	Diagnostics	診断	Diagnóstico
 settings_download_apk	ui	下载 APK	Download APK	APK をダウンロード	Descargar APK
@@ -1615,7 +1607,6 @@ settings_each_agent_uses_its_own	ui	每个 agent 使用独立令牌：各自有�
 settings_english_recommended	ui	英文（推荐）	English (recommended)	英語（推奨）	Inglés (recomendado)
 settings_event_broadcast	ui	事件广播	Event broadcast	イベントのブロードキャスト	Difusión de eventos
 settings_events_from_watches_are_queued	ui	监视条件触发时，事件默认只进入队列，由 agent 通过 vscreen events 读取。填写应用包名后，事件还会广播给该应用，其他应用收不到。	Events from watches are queued by default and read by agents with vscreen events. With a package name set, each event is also broadcast to that app only.	監視のイベントは既定でキューに入り、エージェントが vscreen events で読みます。パッケージ名を設定すると、各イベントはそのアプリにだけブロードキャストもされます。	Cuando se cumple la condición de una vigilancia, el evento solo se pone en cola de forma predeterminada y los agentes lo leen con vscreen events. Si indicas un nombre de paquete, cada evento también se difunde solo a esa app.
-settings_every_command_agents_sent_with	ui	agent 发送的全部命令及结果	Every command agents sent, with results	エージェントが送ったすべてのコマンドと結果	Todos los comandos enviados por los agentes, con sus resultados
 settings_floating_window	ui	悬浮窗	Floating window	フローティングウィンドウ	Ventana flotante
 settings_general	ui	通用	General	一般	General
 settings_help	ui	帮助	Help	ヘルプ	Ayuda
@@ -1623,7 +1614,6 @@ settings_how_it_connects	ui	接入方式	How it connects	接続のしくみ	Form
 settings_how_it_opens_each_new	ui	• 打开方式：每次有新的副屏时，悬浮窗以右上角小窗打开，轻点放大；同一副屏期间，沿用你调整后的大小和位置。⏎⏎• 显示悬浮窗：有副屏时在最上层显示实时画面。⏎⏎• 小窗显示按钮：默认开启，右上角小窗也显示标题、全屏、关闭和停止 agent 按钮。⏎⏎• 点小窗自动放大：默认开启；关闭后轻点小窗不再居中放大，只保留拖动、贴边折叠和长按操作。	• How it opens: each new background screen opens as the small window in the top right corner; tap to enlarge. While the same screen is up, your size and position are kept.⏎⏎• Show floating window: displays the live background screen above other apps.⏎⏎• Show buttons on mini window: on by default; the compact corner window also shows title, fullscreen, close and Stop agent buttons.⏎⏎• Tap mini window to expand: on by default; turn off so tapping the mini window stays compact instead of expanding to center.	• 開き方：新しいバックグラウンド画面ができるたびに、右上のミニウィンドウで開きます。タップで拡大します。同じ画面の間は、調整したサイズと位置が保たれます。⏎⏎• フローティングウィンドウを表示：バックグラウンド画面のライブ映像を他のアプリの上に表示します。⏎⏎• ミニウィンドウにボタンを表示：既定でオン。右上のミニウィンドウにもタイトル、全画面、閉じる、エージェントを停止の各ボタンを表示します。⏎⏎• ミニウィンドウをタップで拡大：既定でオン。オフにすると、タップしても中央に拡大せず、ミニウィンドウのままです。	• Apertura: cada nueva pantalla en segundo plano se abre como una ventana pequeña en la esquina superior derecha; tócala para ampliarla. Mientras la pantalla siga activa, se conservan el tamaño y la posición que ajustaste.⏎⏎• Mostrar ventana flotante: muestra la imagen en directo de la pantalla en segundo plano sobre las demás apps.⏎⏎• Mostrar botones en la ventana pequeña: activado de forma predeterminada; la ventana pequeña de la esquina también muestra los botones de título, pantalla completa, cerrar y detener agente.⏎⏎• Tocar la ventana pequeña para ampliarla: activado de forma predeterminada; si lo desactivas, al tocar la ventana pequeña no se amplía al centro y solo quedan arrastrar, plegar en el borde y mantener pulsado.
 settings_idle_power_saving	ui	空闲省电	Idle power saving	待機時の省電力	Ahorro de energía en inactividad
 settings_keep_on_during_tasks	ui	任务中保持亮屏	Keep on during tasks	タスク中は点灯を維持	Mantener encendida durante tareas
-settings_keeps_background_screen_video_for	ui	保存副屏画面，用于回放和排查	Keeps background-screen video for replay and troubleshooting	再生や調査用にバックグラウンド画面の映像を保存します	Guarda el vídeo de la pantalla en segundo plano para reproducirlo y diagnosticar problemas
 settings_language_of_replies_to_agents	ui	给 agent 的回复语言	Language of replies to agents	エージェントへの返信の言語	Idioma de las respuestas a los agentes
 settings_later	ui	稍后	Later	後で	Más tarde
 settings_left	ui	还差 {0} 项	{0} left	残り{0}	Faltan {0}
@@ -1641,20 +1631,16 @@ settings_normal	ui	正常	Normal	標準	Normal
 settings_off	ui	不广播	Off	オフ	No difundir
 settings_ok	ui	确定	OK	了解	Aceptar
 settings_on_android_17_use_a	ui	Android 17+ 建议使用兼容分支或改用 Root	On Android 17+, use a compatible fork or switch to Root	Android 17以降は互換フォークを使うか Root に切り替えてください	En Android 17+, se recomienda usar una bifurcación compatible o cambiar a Root
-settings_on_mini_window_behavior_buttons	ui	已开启 · 小窗交互与按钮	On · mini-window behavior & buttons	オン · 小窓の動作とボタン	Activado · comportamiento y botones de la ventana pequeña
 settings_one_token_per_agent	ui	每个 agent 一个令牌 · {0}	One token per agent · {0}	エージェントごとにトークン1つ · {0}	Un token por agente · {0}
 settings_only_for_agents_you_trust	ui	仅提供给信任的 agent	Only for agents you trust	信頼できるエージェントにだけ	Compártelo solo con agentes de confianza
 settings_open_releases	ui	打开发布页	Open releases	リリースを開く	Abrir página de versiones
 settings_open_the_release	ui	打开发布页	Open the release	リリースを開く	Abrir página de la versión
 settings_package	ui	包名	Package	パッケージ	Paquete
-settings_pause_background_screen_rendering_after	ui	每轮任务结束后暂停副屏渲染	Pause background-screen rendering after each turn	各ターンの後にバックグラウンド画面の描画を一時停止	Pausar el renderizado de la pantalla en segundo plano tras cada ronda
 settings_pauses_background_screen_rendering_after	ui	每轮任务结束后暂停副屏渲染以节省电量；页面状态保留，收到下一条命令时自动恢复。少数应用恢复时会重新加载，遇到这种情况可关闭此项。	Pauses background-screen rendering after each turn to save power; the page is kept and resumes with the next command. A few apps reload on resume; turn this off if that happens.	省電力のため各ターンの後にバックグラウンド画面の描画を一時停止します。ページは保持され、次のコマンドで再開します。再開時に再読み込みするアプリもあり、その場合はオフにしてください。	Pausa el renderizado de la pantalla en segundo plano tras cada ronda para ahorrar batería; la página se conserva y se reanuda con el siguiente comando. Algunas apps se recargan al reanudar; si ocurre, desactiva esta opción.
-settings_per_app_blocked_read_only	ui	按应用设置禁止操作、只读或每次确认	Per app: blocked, read-only or confirm every time	アプリごと：禁止、読み取り専用、毎回確認	Por app: bloqueada, solo lectura o confirmar siempre
 settings_permission_levels	ui	权限档位	Permission levels	権限レベル	Niveles de permisos
 settings_permission_source	ui	权限来源	Permission source	権限の取得元	Origen de los permisos
 settings_permissions	ui	权限	Permissions	権限	Permisos
 settings_pick_a_level_for_each	ui	在 接入 › agent 详情 中为每个 agent 选择档位，可逐项修改或使用“自定义”。放宽权限需指纹验证，收紧立即生效。经公网接入的 agent 在任何档位都不能做系统操作。	Pick a level for each agent under Connect › the agent; rows can be changed one by one, or use Custom. Widening needs a fingerprint; narrowing applies at once. Agents connected over the public internet can never do system actions, at any level.	接続 › 各エージェントでレベルを選びます。行ごとに変更するか「カスタム」を使えます。権限の拡大には指紋が必要で、縮小はすぐに反映されます。公開インターネット経由で接続したエージェントは、どのレベルでもシステム操作はできません。	Elige el nivel de cada agente en Conexión › el agente; puedes cambiar los elementos uno por uno o usar "Personalizado". Ampliar los permisos requiere la huella dactilar; restringirlos se aplica de inmediato. Los agentes conectados por Internet nunca pueden realizar acciones del sistema, en ningún nivel.
-settings_pp_ocrv6_offline_on_this	ui	PP-OCRv6，本机离线运行	PP-OCRv6, offline on this phone	PP-OCRv6、この端末でオフライン動作	PP-OCRv6, sin conexión en este teléfono
 settings_protection_level	ui	保护强度	Protection level	保護レベル	Nivel de protección
 settings_protection_state	ui	保护状态	Protection state	保護の状態	Estado de la protección
 settings_ready	ui	已就绪	Ready	準備完了	Listo
@@ -1703,7 +1689,6 @@ settings_update_channel	ui	更新渠道	Update channel	アップデートのチ�
 settings_updates	ui	更新	Updates	アップデート	Actualizaciones
 settings_uses_only_shizuku_or_root	ui	仅使用 Shizuku（或 Root）作为特权通道：不占用 adb、不修改无线调试、不重启 adbd。每一项只为本应用添加授权，不改动其他应用的设置；agent 自己使用的 adb / Shizuku 不受影响。	Uses only Shizuku (or root) as the privilege channel: adb is not taken, wireless debugging is not changed, adbd is not restarted. Each item only grants this app and leaves other apps' settings alone; your agent's own adb / Shizuku keep working.	権限の経路には Shizuku（または root）だけを使います。adb を占有せず、ワイヤレスデバッグを変更せず、adbd を再起動しません。各項目はこのアプリにだけ許可し、他のアプリの設定には触れないので、エージェント自身の adb / Shizuku もそのまま使えます。	Usa solo Shizuku (o Root) como canal con privilegios: no ocupa adb, no modifica la depuración inalámbrica y no reinicia adbd. Cada elemento solo concede permisos a esta app y no modifica los ajustes de otras apps; el adb / Shizuku que use tu agente sigue funcionando.
 settings_wake_when_needed	ui	需要时点亮	Wake when needed	必要なときに点灯	Encender cuando sea necesario
-settings_what_each_setting_does	ui	各设置项说明	What each setting does	各設定の説明	Descripción de cada ajuste
 settings_what_s_new	ui	更新日志	What's new	更新履歴	Novedades
 settings_when_a_watch_sees_its	ui	监视条件触发时，事件默认只进入队列。填写应用包名后，事件还会广播给该应用；留空则不广播。	When a watch sees its condition, the event is only queued by default. With a package here it is also broadcast to that app; empty means none.	監視が条件を検出すると、既定ではイベントはキューに入るだけです。ここにパッケージを入れると、そのアプリにもブロードキャストします。空欄なら送りません。	Cuando se cumple la condición de una vigilancia, el evento solo se pone en cola de forma predeterminada. Si indicas aquí un paquete, el evento también se difunde a esa app; si lo dejas vacío, no se difunde.
 settings_when_screen_is_off	ui	熄屏时	When screen is off	画面オフ時	Con la pantalla apagada
@@ -2536,6 +2521,7 @@ vscreen_open_commands_released_on_demand	agent	副屏已释放，上面的应用
 vscreen_open_commands_screen_logical_size_restored_changed	agent	副屏逻辑尺寸还原（上一个应用 {0} 改过）	screen logical size restored (changed by the previous app {0})
 vscreen_open_commands_screen_released_connection_kept_the	agent	副屏已释放（连接保留，下次 launch 会新建副屏）	Screen released (connection kept; the next launch creates a new screen)
 vscreen_open_commands_screen_settled_at_s	agent	画面在 {0}s 时稳定	screen settled at {0}s
+vscreen_open_commands_shots_cleared_note	agent	（临时截图缓存将随本次释放清理，如需查看或发给用户请先在 done/release 前读取；示教拼图会持久保留，随时可用 note show <段名> 重取。）	 (Ephemeral shot cache is cleared on done/release—read or copy shots beforehand; taught storyboards stay saved and can always be retrieved via `note show <segment>`.)
 vscreen_open_commands_start	agent	启动 {0}	start {0}
 vscreen_open_commands_stop_the_app_force_stop	agent	结束应用（force-stop）	stop the app (force-stop)
 vscreen_open_commands_stop_the_whole_of_force	agent	结束整个 {0}（force-stop）	stop the whole of {0} (force-stop)

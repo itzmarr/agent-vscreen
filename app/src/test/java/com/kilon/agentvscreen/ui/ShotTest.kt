@@ -31,6 +31,7 @@ class ShotTest {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         com.kilon.agentvscreen.host.AppLogger.init(app)
         com.kilon.agentvscreen.api.ApiConfig.init(app)
+        com.kilon.agentvscreen.Changes.markSeen(app)
         runCatching { com.kilon.agentvscreen.core.BackgroundOperation.init(app) }.onFailure { println("BO init: $it") }
         // 1.4.0-beta3: two finished tasks, so 首页 shows 刚才 and 记录 shows the timeline.
         com.kilon.agentvscreen.core.TaskLog.init(app)
@@ -115,6 +116,7 @@ class OverlayShotTest {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         com.kilon.agentvscreen.host.AppLogger.init(app)
         com.kilon.agentvscreen.api.ApiConfig.init(app)
+        com.kilon.agentvscreen.Changes.markSeen(app)
         val base = com.kilon.agentvscreen.core.BackgroundOperation.State(ownerSessionId = "default", displayId = 5, screenWidth = 1080, screenHeight = 2340)
         val states = listOf(
             "acting" to base.copy(operating = true, titleText = "在比价蓝牙耳机", titleSession = "default"),
@@ -167,6 +169,7 @@ class RequestCardShotTest {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         com.kilon.agentvscreen.host.AppLogger.init(app)
         com.kilon.agentvscreen.api.ApiConfig.init(app)
+        com.kilon.agentvscreen.Changes.markSeen(app)
         val teach = com.kilon.agentvscreen.host.UserAsk.create(app, com.kilon.agentvscreen.host.UserAsk.Kind.TEACH, "t", "新建一个 07:30 的闹钟", "")
         val point = com.kilon.agentvscreen.host.UserAsk.create(app, com.kilon.agentvscreen.host.UserAsk.Kind.POINT, "p", "你说的是哪一条闹钟？", "")
         val field = com.kilon.agentvscreen.host.UserAsk.create(app, com.kilon.agentvscreen.host.UserAsk.Kind.FIELD, "f", "请圈出预计充电时间下的电池电量。", "", fieldGeneration = 1L)
@@ -225,6 +228,7 @@ class TeachReviewShotTest {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         com.kilon.agentvscreen.host.AppLogger.init(app)
         com.kilon.agentvscreen.api.ApiConfig.init(app)
+        com.kilon.agentvscreen.Changes.markSeen(app)
 
         val a = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
         a.setContent {

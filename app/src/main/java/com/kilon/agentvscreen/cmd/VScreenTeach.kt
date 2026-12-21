@@ -614,15 +614,38 @@ internal object Teach {
     // ── the starting page (1.4.0-beta4 & 2.1 initial-state check) ──
 
     private val DISPLAY_EXPR_RE = Regex("^[+-−]?[\\d,]+(?:\\.\\d+)?(?:\\s*[+\\-−×÷*/=]\\s*[\\d,.]+)*$")
+    private val CALC_OPS = setOf("+", "-", "−", "×", "÷", "=", "AC", "C", "CE", "%")
 
     internal fun isCleanDisplay(s: String): Boolean {
         val t = s.trim()
         return t.isEmpty() || t == "0" || t == "0.0" || t == "0.00"
     }
 
-    /** Extract dynamic editable / large numeric display values (e.g. calculator display, search box) excluding status bar. */
+    /** True when [els] looks like a calculator keypad (at least 5 distinct digit keys and an operator/clear key). */
+    private fun looksLikeCalculator(els: List<El>): Boolean {
+        val digits = HashSet<Char>()
+        var hasOp = false
+        for (e in els) {
+            val t = e.text.trim()
+            if (t.length == 1 && t[0] in '0'..'9') digits += t[0]
+            else if (t in CALC_OPS) hasOp = true
+        }
+        return digits.size >= 5 && hasOp
+    }
+
+    /**
+     * Extract dynamic editable / calculator display state (excluding status bar and keypad buttons).
+     * Recognizes both editable inputs and clickable display TextViews (e.g. Honor Calculator's tap-to-copy output).
+     */
     internal fun dynamicDisplayState(els: List<El>): Pair<Boolean, List<String>> {
-        var hasDynamicSlot = false
+        val isCalc = looksLikeCalculator(els)
+        var hasDynamicSlot = isCalc
+        val maxY = els.maxOfOrNull { it.box.bottom } ?: 2000
+        // Keypad buttons sit in the lower portion of a calculator; the result display sits above them.
+        val calcKeypadTop = if (isCalc) {
+            els.filter { val t = it.text.trim(); t.length == 1 && t[0] in '0'..'9' }
+                .minOfOrNull { it.box.top } ?: (maxY / 2)
+        } else maxY
         val dirty = ArrayList<String>()
         for (e in els) {
             if (e.password || e.box.top < 72) continue
@@ -630,9 +653,13 @@ internal object Teach {
             if (e.editable) {
                 hasDynamicSlot = true
                 if (!e.placeholder && !isCleanDisplay(txt)) dirty += txt.take(40)
-            } else if (!e.clickable && !e.placeholder && e.box.height() >= 56 && txt.length in 1..40 && DISPLAY_EXPR_RE.matches(txt)) {
-                hasDynamicSlot = true
-                if (!isCleanDisplay(txt)) dirty += txt
+            } else if (!e.placeholder && txt.length in 1..40 && DISPLAY_EXPR_RE.matches(txt)) {
+                val aboveKeypad = isCalc && e.box.bottom <= calcKeypadTop + 16
+                val largeDisplay = !e.clickable && e.box.height() >= 56 && txt.length >= 2
+                if (aboveKeypad || largeDisplay) {
+                    hasDynamicSlot = true
+                    if (!isCleanDisplay(txt)) dirty += txt
+                }
             }
         }
         return hasDynamicSlot to dirty.distinct().take(2)

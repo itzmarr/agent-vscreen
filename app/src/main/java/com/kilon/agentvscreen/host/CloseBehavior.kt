@@ -10,17 +10,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Single source of truth for Issue #145 (`excludeFromRecents`) and every close / dismiss entry point:
- * - Recents task swipe ([RecentsClose])
+ * Single source of truth for Issue #145 (`excludeFromRecents`) and the three spatially distinct close entry points:
+ * - Recents card swipe ([RecentsClose])
  * - Notification close button ([NotificationClose])
- * - Floating window `×` ([OverlayClose])
- * - Fullscreen screen `×` ([FullscreenClose])
+ * - Background-screen window `×` — unified across both floating window and fullscreen view ([WindowClose])
  *
- * Every entry point resolves cleanly against the active [ServiceControl.State] (`ON`, `HIDDEN`, `BLOCKED`)
- * and dispatches one of five well-defined lifecycle verbs ([EffectiveAction]) so On-Demand mode never gets
- * bricked into `BLOCKED`, booked windows ([Wake]) stay armed unless the user explicitly chose [SHUTDOWN],
- * and closing the floating window ends the run cleanly instead of silently hiding AI in the background unless
- * the user asked for [HIDE_WINDOW].
+ * Every entry point resolves cleanly against the active [ServiceControl.State] (`ON`, `HIDDEN`, `BLOCKED`) and
+ * dispatches one of five well-defined lifecycle verbs ([EffectiveAction]). `END_RUN` and `SLEEP_ON_DEMAND` always
+ * preserve local Gate wake and booked [Wake] alarms; only explicit `SHUTDOWN` turns everything off (`BLOCKED`).
  */
 object CloseBehavior {
     /** Concrete lifecycle verb executed after resolving an entry point + current service mode. */
@@ -61,27 +58,16 @@ object CloseBehavior {
         }
     }
 
-    enum class OverlayClose(val key: String) {
+    /** Unified behavior for closing the background-screen window (`×` on both floating window and fullscreen page). */
+    enum class WindowClose(val key: String) {
         /** Default: stop current screen/run (and sleep immediately in On-Demand) without silently hiding or revoking permissions. */
         END_RUN("end_run"),
-        /** Legacy tray-like behavior: hide preview while AI keeps working; closes screen when idle/manual. */
+        /** Legacy tray-like behavior: hide floating preview while AI keeps working; releases screen when idle/manual. */
         HIDE_WINDOW("hide"),
         SHUTDOWN("shutdown");
 
         companion object {
-            fun of(raw: String?): OverlayClose = entries.firstOrNull { it.key == raw } ?: END_RUN
-        }
-    }
-
-    enum class FullscreenClose(val key: String) {
-        /** Default: close the virtual screen and (in On-Demand mode) sleep immediately while preserving wake/bookings. */
-        END_RUN("end_run"),
-        /** Close only the virtual screen and wait for normal idle sleep. */
-        RELEASE_ONLY("release_only"),
-        SHUTDOWN("shutdown");
-
-        companion object {
-            fun of(raw: String?): FullscreenClose = entries.firstOrNull { it.key == raw } ?: END_RUN
+            fun of(raw: String?): WindowClose = entries.firstOrNull { it.key == raw } ?: END_RUN
         }
     }
 
@@ -89,16 +75,14 @@ object CloseBehavior {
         val excludeFromRecents: Boolean = false,
         val recents: RecentsClose = RecentsClose.AUTO,
         val notification: NotificationClose = NotificationClose.AUTO,
-        val overlay: OverlayClose = OverlayClose.END_RUN,
-        val fullscreen: FullscreenClose = FullscreenClose.END_RUN,
+        val window: WindowClose = WindowClose.END_RUN,
     )
 
     private const val PREF_FILE = "agent_vscreen"
     private const val K_EXCLUDE_RECENTS = "exclude_from_recents"
     private const val K_RECENTS = "close_recents"
     private const val K_NOTIFICATION = "close_notification"
-    private const val K_OVERLAY = "close_overlay"
-    private const val K_FULLSCREEN = "close_fullscreen"
+    private const val K_WINDOW = "close_overlay"
 
     private val _snapshot = MutableStateFlow(Snapshot())
     val snapshot: StateFlow<Snapshot> = _snapshot.asStateFlow()
@@ -111,8 +95,7 @@ object CloseBehavior {
             excludeFromRecents = p.getBoolean(K_EXCLUDE_RECENTS, false),
             recents = RecentsClose.of(p.getString(K_RECENTS, null)),
             notification = NotificationClose.of(p.getString(K_NOTIFICATION, null)),
-            overlay = OverlayClose.of(p.getString(K_OVERLAY, null)),
-            fullscreen = FullscreenClose.of(p.getString(K_FULLSCREEN, null)),
+            window = WindowClose.of(p.getString(K_WINDOW, null)),
         )
         _snapshot.value = snap
         return snap
@@ -137,13 +120,8 @@ object CloseBehavior {
         HostService.refreshNotification(ctx)
     }
 
-    fun setOverlayClose(ctx: Context, v: OverlayClose) {
-        prefs(ctx).edit().putString(K_OVERLAY, v.key).apply()
-        load(ctx)
-    }
-
-    fun setFullscreenClose(ctx: Context, v: FullscreenClose) {
-        prefs(ctx).edit().putString(K_FULLSCREEN, v.key).apply()
+    fun setWindowClose(ctx: Context, v: WindowClose) {
+        prefs(ctx).edit().putString(K_WINDOW, v.key).apply()
         load(ctx)
     }
 
@@ -180,16 +158,10 @@ object CloseBehavior {
         NotificationClose.SHUTDOWN -> EffectiveAction.SHUTDOWN
     }
 
-    fun resolveOverlay(pref: OverlayClose): EffectiveAction = when (pref) {
-        OverlayClose.END_RUN -> EffectiveAction.END_RUN
-        OverlayClose.HIDE_WINDOW -> EffectiveAction.HIDE_WINDOW
-        OverlayClose.SHUTDOWN -> EffectiveAction.SHUTDOWN
-    }
-
-    fun resolveFullscreen(pref: FullscreenClose): EffectiveAction = when (pref) {
-        FullscreenClose.END_RUN -> EffectiveAction.END_RUN
-        FullscreenClose.RELEASE_ONLY -> EffectiveAction.KEEP_RUNNING
-        FullscreenClose.SHUTDOWN -> EffectiveAction.SHUTDOWN
+    fun resolveWindow(pref: WindowClose): EffectiveAction = when (pref) {
+        WindowClose.END_RUN -> EffectiveAction.END_RUN
+        WindowClose.HIDE_WINDOW -> EffectiveAction.HIDE_WINDOW
+        WindowClose.SHUTDOWN -> EffectiveAction.SHUTDOWN
     }
 
     // ── Unified executors ──
@@ -222,42 +194,36 @@ object CloseBehavior {
         }
     }
 
-    /** Execute floating-window `×` tap and return a short localized Toast message. */
-    fun onOverlayClose(ctx: Context): String {
+    /** Execute background-screen window `×` tap (both floating overlay and fullscreen page) and return a short Toast. */
+    fun onWindowClose(ctx: Context, session: String? = null, fromFullscreen: Boolean = false): String {
         val app = ctx.applicationContext
         val snap = load(app)
-        val action = resolveOverlay(snap.overlay)
-        AppLogger.info("CloseBehavior", "overlay close (mode=${ServiceControl.now(app)}, pref=${snap.overlay} -> $action)")
+        val action = resolveWindow(snap.window)
+        val src = if (fromFullscreen) "fullscreen close" else "overlay close"
+        AppLogger.info("CloseBehavior", "$src (mode=${ServiceControl.now(app)}, pref=${snap.window} -> $action)")
         return when (action) {
-            EffectiveAction.HIDE_WINDOW -> BackgroundOperation.closeWindow()
+            EffectiveAction.HIDE_WINDOW -> {
+                if (fromFullscreen && session != null) {
+                    BackgroundOperation.userRelease(session)
+                    tr(S.background_operation_screen_closed)
+                } else {
+                    BackgroundOperation.closeWindow()
+                }
+            }
             EffectiveAction.END_RUN -> {
                 val sleeping = ServiceControl.now(app) == ServiceControl.State.HIDDEN
-                ServiceControl.endRun(app, "overlay close")
+                ServiceControl.endRun(app, src)
                 tr(if (sleeping) S.close_behavior_toast_ended_and_sleeping else S.close_behavior_toast_run_ended)
             }
             EffectiveAction.SHUTDOWN -> {
-                ServiceControl.block(app, "overlay close")
+                ServiceControl.block(app, src)
                 tr(S.close_behavior_toast_service_off)
             }
             EffectiveAction.SLEEP_ON_DEMAND -> {
-                ServiceControl.hide(app, "overlay close")
+                ServiceControl.hide(app, src)
                 tr(S.close_behavior_toast_ended_and_sleeping)
             }
             EffectiveAction.KEEP_RUNNING -> tr(S.background_operation_screen_closed)
-        }
-    }
-
-    /** Execute fullscreen top-right `×` tap for [session]. */
-    fun onFullscreenClose(ctx: Context, session: String) {
-        val app = ctx.applicationContext
-        val snap = load(app)
-        val action = resolveFullscreen(snap.fullscreen)
-        AppLogger.info("CloseBehavior", "fullscreen close (mode=${ServiceControl.now(app)}, pref=${snap.fullscreen} -> $action)")
-        when (action) {
-            EffectiveAction.END_RUN -> ServiceControl.endRun(app, "fullscreen close")
-            EffectiveAction.SHUTDOWN -> ServiceControl.block(app, "fullscreen close")
-            EffectiveAction.SLEEP_ON_DEMAND -> ServiceControl.hide(app, "fullscreen close")
-            EffectiveAction.KEEP_RUNNING, EffectiveAction.HIDE_WINDOW -> BackgroundOperation.userRelease(session)
         }
     }
 
@@ -273,11 +239,31 @@ object CloseBehavior {
         }
     }
 
-    fun verbLabel(a: EffectiveAction): String = when (a) {
-        EffectiveAction.KEEP_RUNNING -> tr(S.close_behavior_verb_keep_running)
-        EffectiveAction.HIDE_WINDOW -> tr(S.close_behavior_verb_hide_window)
-        EffectiveAction.END_RUN -> tr(S.close_behavior_verb_end_run)
-        EffectiveAction.SLEEP_ON_DEMAND -> tr(S.close_behavior_verb_sleep_on_demand)
-        EffectiveAction.SHUTDOWN -> tr(S.close_behavior_verb_shutdown)
+    fun verbShortLabel(a: EffectiveAction): String = when (a) {
+        EffectiveAction.KEEP_RUNNING -> tr(S.close_behavior_short_keep)
+        EffectiveAction.HIDE_WINDOW -> tr(S.close_behavior_short_hide)
+        EffectiveAction.END_RUN -> tr(S.close_behavior_short_end_run)
+        EffectiveAction.SLEEP_ON_DEMAND -> tr(S.close_behavior_short_sleep)
+        EffectiveAction.SHUTDOWN -> tr(S.close_behavior_short_shutdown)
+    }
+
+    fun recentsShortLabel(v: RecentsClose): String = when (v) {
+        RecentsClose.AUTO -> tr(S.close_behavior_short_auto)
+        RecentsClose.KEEP_RUNNING -> tr(S.close_behavior_short_keep)
+        RecentsClose.END_RUN -> tr(S.close_behavior_short_end_run)
+        RecentsClose.SHUTDOWN -> tr(S.close_behavior_short_shutdown)
+    }
+
+    fun notificationShortLabel(v: NotificationClose): String = when (v) {
+        NotificationClose.AUTO -> tr(S.close_behavior_short_auto)
+        NotificationClose.END_RUN -> tr(S.close_behavior_short_end_run)
+        NotificationClose.SLEEP_ON_DEMAND -> tr(S.close_behavior_short_sleep)
+        NotificationClose.SHUTDOWN -> tr(S.close_behavior_short_shutdown)
+    }
+
+    fun windowShortLabel(v: WindowClose): String = when (v) {
+        WindowClose.END_RUN -> tr(S.close_behavior_short_end_run)
+        WindowClose.HIDE_WINDOW -> tr(S.close_behavior_short_hide)
+        WindowClose.SHUTDOWN -> tr(S.close_behavior_short_shutdown)
     }
 }

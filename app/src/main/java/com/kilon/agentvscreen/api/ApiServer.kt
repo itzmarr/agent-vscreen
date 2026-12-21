@@ -445,6 +445,13 @@ class ApiServer(private val ctx: Context) {
     internal fun reachable(): Boolean {
         if (!running) return false
         val p = boundPort.takeIf { it > 0 } ?: return false
+        if (usingGate) {
+            // Query Gate over Binder instead of opening a TCP socket to 127.0.0.1:p,
+            // because a TCP connection to Gate's port wakes On-Demand HostService!
+            val gatePort = com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStatusIfConnected()
+                ?.let { raw -> runCatching { JSONObject(raw).optInt("port", 0) }.getOrDefault(0) } ?: 0
+            if (gatePort == p) return true
+        }
         return runCatching {
             Socket().use { it.connect(InetSocketAddress(InetAddress.getByName("127.0.0.1"), p), 800) }
             true

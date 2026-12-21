@@ -75,6 +75,7 @@ object ServiceControl {
     fun hide(ctx: Context, why: String) {
         if (ThermalGuard.locked) return
         val app = ctx.applicationContext
+        com.kilon.agentvscreen.ui.Overlay.dismissNow()
         Prefs.setServiceOn(app, false); Prefs.setBlocked(app, false)
         BackgroundOperation.endCurrentRun(tr(S.service_control_service_set_to_on_demand))
         HostService.ensureServer(app)
@@ -83,18 +84,21 @@ object ServiceControl {
         HostService.stop(app)
         now(app)
         if (!wasAlive) sleptOnDemand(app)
+        removeBackgroundTaskCardIfUnseen(app)
         AppLogger.info("ServiceControl", "hidden: $why")
     }
 
     /**
      * End the current active run while preserving the user's chosen service mode:
-     * - In On-Demand (`HIDDEN`): releases the virtual screen and stops `HostService` immediately (leaving Gate on
-     *   the local port and all booked [Wake] alarms intact so the next command or schedule wakes smoothly).
+     * - In On-Demand (`HIDDEN`): immediately dismisses overlay, releases the virtual screen, stops `HostService`
+     *   (keeping Gate on the local port and all booked [Wake] alarms alive), and clears any background Recents card
+     *   when the app UI is not in foreground so every close entry point ends in the exact same clean resting state.
      * - In Always-On (`ON`): releases the current screen/run and returns to standby with `HostService` still ready.
      */
     fun endRun(ctx: Context, why: String) {
         val app = ctx.applicationContext
         val mode = now(app)
+        com.kilon.agentvscreen.ui.Overlay.dismissNow()
         BackgroundOperation.endCurrentRun(tr(S.background_operation_you_closed_the_screen))
         if (mode == State.HIDDEN) {
             HostService.ensureServer(app)
@@ -102,8 +106,19 @@ object ServiceControl {
             val wasAlive = HostService.isAlive
             HostService.stop(app)
             if (!wasAlive) sleptOnDemand(app)
+            removeBackgroundTaskCardIfUnseen(app)
         }
         AppLogger.info("ServiceControl", "endRun($mode): $why")
+    }
+
+    /** When ending an On-Demand run while the app UI is not in foreground, remove any lingering Recents task card. */
+    private fun removeBackgroundTaskCardIfUnseen(app: Context) {
+        if (AppFront.visible) return
+        runCatching {
+            app.getSystemService(android.app.ActivityManager::class.java)?.appTasks?.forEach { t ->
+                runCatching { t.finishAndRemoveTask() }
+            }
+        }
     }
 
     /**
@@ -120,6 +135,7 @@ object ServiceControl {
     fun block(ctx: Context, why: String) {
         sleepGen.incrementAndGet()
         val app = ctx.applicationContext
+        com.kilon.agentvscreen.ui.Overlay.dismissNow()
         PublicAccess.closePairingWindow()
         Prefs.setServiceOn(ctx, false); Prefs.setBlocked(ctx, true)
         runCatching { com.kilon.agentvscreen.cmd.Tasks.cancelForHeat() }

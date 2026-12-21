@@ -1200,7 +1200,8 @@ internal fun VScreenOffloadHandler.runSegment(
                 val shot = runCatching { com.kilon.agentvscreen.core.A11yTree.snapshot(d.displayId) }.getOrNull()
                 val read = VScreenPerception.reading(d.displayId, 0L, 0)?.items.orEmpty()
                 val top = runCatching { VScreenShell.topActivity(d.displayId) }.getOrNull()
-                val liveDirty = Teach.dynamicDisplayState(rawA11y).second
+                val combinedEls = rawA11y + read.map { El(0, it.text, it.box, fromA11y = false) }
+                val liveDirty = Teach.dynamicDisplayState(combinedEls).second
                 Teach.atStart(st, top?.substringBefore('/'), top, { w -> val pat = TextPat(w); shot?.shows(pat::hit)?.isNotEmpty() == true || read.any { pat.hit(it.text) } }, liveDirty)
                     ?.let { why ->
                         val picNote = lessonSheetRef(app, name)?.let { ref -> tr(S.vscreen_act_lesson_sheet_ref, ref) } ?: ""

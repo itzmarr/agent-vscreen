@@ -218,20 +218,29 @@ class FieldSelectionTest {
         assertNull("disabled grey icon must not falsely match active coloured icon",
             VScreenGame.matchIcon(tpl, Rect(500, 450, 650, 600), greyScene))
 
-        // 3) Calculator clean-display start guard catches leftover "30" or "12+18" before blind replay!
-        val cleanSnap = TeachSnap(
-            "com.honor.calculator",
-            listOf(
-                El(0, "0", Rect(400, 150, 960, 260), true, editable = true),
-                El(1, "AC", Rect(60, 500, 200, 600), true, clickable = true),
-            ),
-            "com.honor.calculator/.Calculator",
+        // 3) Calculator clean-display start guard catches leftover "30" or "12+18" even when Honor Calculator's
+        // cleared display is absent from a11y and its dirty display TextView is clickable=true (tap-to-copy)!
+        val keypad = listOf(
+            El(1, "AC", Rect(60, 500, 200, 600), true, clickable = true),
+            El(2, "+", Rect(700, 500, 840, 600), true, clickable = true),
+            El(3, "=", Rect(700, 900, 840, 1000), true, clickable = true),
+            El(4, "1", Rect(60, 650, 200, 750), true, clickable = true),
+            El(5, "2", Rect(240, 650, 380, 750), true, clickable = true),
+            El(6, "3", Rect(420, 650, 560, 750), true, clickable = true),
+            El(7, "4", Rect(60, 780, 200, 880), true, clickable = true),
+            El(8, "5", Rect(240, 780, 380, 880), true, clickable = true),
+            El(9, "8", Rect(240, 900, 380, 1000), true, clickable = true),
         )
+        val cleanSnap = TeachSnap("com.honor.calculator", keypad, "com.honor.calculator/.Calculator")
         val start = checkNotNull(Teach.startJson(cleanSnap))
-        assertTrue(start.optBoolean("clean_display"))
+        assertTrue("empty-display calculator start must still record clean_display", start.optBoolean("clean_display"))
         assertNull(Teach.atStart(start, "com.honor.calculator", "com.honor.calculator/.Calculator", { it == "AC" }, emptyList()))
-        val blocked = Teach.atStart(start, "com.honor.calculator", "com.honor.calculator/.Calculator", { it == "AC" }, listOf("30"))
-        assertNotNull("dirty calculator display must block blind use replay", blocked)
+
+        val dirtyEls = keypad + El(10, "30", Rect(620, 220, 900, 340), true, clickable = true)
+        val liveDirty = Teach.dynamicDisplayState(dirtyEls).second
+        assertEquals(listOf("30"), liveDirty)
+        val blocked = Teach.atStart(start, "com.honor.calculator", "com.honor.calculator/.Calculator", { it == "AC" }, liveDirty)
+        assertNotNull("dirty clickable calculator display must block blind use replay", blocked)
         assertTrue(blocked!!.contains("30"))
     }
 }

@@ -316,7 +316,7 @@ object Overlay {
             return
         }
         val c = ctx
-        val msg = if (c != null) com.kilon.agentvscreen.host.CloseBehavior.onOverlayClose(c)
+        val msg = if (c != null) com.kilon.agentvscreen.host.CloseBehavior.onWindowClose(c)
             else BackgroundOperation.closeWindow()
         c?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_LONG).show() }
     }
@@ -486,6 +486,12 @@ object Overlay {
         val l = displayListener ?: return
         displayListener = null
         runCatching { ctx?.getSystemService(android.hardware.display.DisplayManager::class.java)?.unregisterDisplayListener(l) }
+    }
+
+    /** Immediately tear down the overlay window on the main thread (eliminates lingering system overlay notice during service teardown). */
+    internal fun dismissNow() {
+        if (Looper.myLooper() == Looper.getMainLooper()) hide()
+        else uiHandler.post { hide() }
     }
 
     private fun hide() {
@@ -1095,11 +1101,11 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
                 Row(Modifier.align(Alignment.TopEnd).padding(end = (5 * mk).dp, top = (5 * mk).dp), horizontalArrangement = Arrangement.spacedBy((4 * mk).dp)) {
                     RoundBtn(Icons.Filled.Fullscreen, tr(S.overlay_full_screen), chip, chipFg, chipBorder, mk) { Overlay.openFull() }
                     val closeSnap by com.kilon.agentvscreen.host.CloseBehavior.snapshot.collectAsState()
-                    val closeDesc = when (closeSnap.overlay) {
-                        com.kilon.agentvscreen.host.CloseBehavior.OverlayClose.HIDE_WINDOW ->
+                    val closeDesc = when (closeSnap.window) {
+                        com.kilon.agentvscreen.host.CloseBehavior.WindowClose.HIDE_WINDOW ->
                             if (mode == Mode.ACTING || mode == Mode.STANDBY || mode == Mode.TAKEOVER) tr(S.overlay_hide_window) else tr(S.fullscreen_activity_close_screen)
-                        com.kilon.agentvscreen.host.CloseBehavior.OverlayClose.SHUTDOWN -> tr(S.close_behavior_verb_shutdown)
-                        com.kilon.agentvscreen.host.CloseBehavior.OverlayClose.END_RUN -> tr(S.close_behavior_verb_end_run)
+                        com.kilon.agentvscreen.host.CloseBehavior.WindowClose.SHUTDOWN -> tr(S.close_behavior_short_shutdown)
+                        com.kilon.agentvscreen.host.CloseBehavior.WindowClose.END_RUN -> tr(S.close_behavior_short_end_run)
                     }
                     RoundBtn(Icons.Filled.Close, closeDesc, chip, chipFg, chipBorder, mk) { Overlay.closeTapped() }
                 }
@@ -1188,11 +1194,11 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
                 // 1.4.0-beta13 (test L2: the bare ↗ was not read as "full screen"): the standard full screen mark, named.
                 RoundBtn(Icons.Filled.Fullscreen, tr(S.overlay_full_screen), chip, chipFg, chipBorder, k) { Overlay.openFull() }
                 val closeSnap by com.kilon.agentvscreen.host.CloseBehavior.snapshot.collectAsState()
-                val closeDesc = when (closeSnap.overlay) {
-                    com.kilon.agentvscreen.host.CloseBehavior.OverlayClose.HIDE_WINDOW ->
+                val closeDesc = when (closeSnap.window) {
+                    com.kilon.agentvscreen.host.CloseBehavior.WindowClose.HIDE_WINDOW ->
                         if (mode == Mode.ACTING || mode == Mode.STANDBY || mode == Mode.TAKEOVER) tr(S.overlay_hide_window) else tr(S.fullscreen_activity_close_screen)
-                    com.kilon.agentvscreen.host.CloseBehavior.OverlayClose.SHUTDOWN -> tr(S.close_behavior_verb_shutdown)
-                    com.kilon.agentvscreen.host.CloseBehavior.OverlayClose.END_RUN -> tr(S.close_behavior_verb_end_run)
+                    com.kilon.agentvscreen.host.CloseBehavior.WindowClose.SHUTDOWN -> tr(S.close_behavior_short_shutdown)
+                    com.kilon.agentvscreen.host.CloseBehavior.WindowClose.END_RUN -> tr(S.close_behavior_short_end_run)
                 }
                 RoundBtn(Icons.Filled.Close, closeDesc,
                     chip, chipFg, chipBorder, k) { Overlay.closeTapped() }
