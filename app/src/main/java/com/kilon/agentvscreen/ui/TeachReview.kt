@@ -70,6 +70,7 @@ import com.kilon.agentvscreen.core.BackgroundOperation.ActionError
 import com.kilon.agentvscreen.core.Control
 import com.kilon.agentvscreen.core.ManualScreen
 import com.kilon.agentvscreen.core.VScreenMap
+import com.kilon.agentvscreen.core.VScreenOwnership
 import com.kilon.agentvscreen.host.UserAsk
 import com.kilon.agentvscreen.steps
 import com.kilon.agentvscreen.tr
@@ -92,6 +93,9 @@ import org.json.JSONObject
 private fun defaultName(r: Teach.Result): String = (r.name ?: r.purpose?.take(16) ?: tr(S.teach_review_routine) + "-" +
     java.text.SimpleDateFormat("HHmm", java.util.Locale.ROOT).format(java.util.Date())).trim().replace(Regex("\\s+"), "-")
 
+private enum class ReviewSaveMode { ROUTINE, QUERY }
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReviewPane(
     r: Teach.Result,
@@ -101,27 +105,37 @@ internal fun ReviewPane(
     onLeave: () -> Unit,
     onAgain: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(defaultName(r)) }
-    var keep by remember { mutableStateOf(r.lines.indices.toSet()) }
-    var literal by remember { mutableStateOf(emptySet<Int>()) }
-    // 1.4.0-beta11: after which steps the agent checks (marked while recording, or added here), and what it looks at.
-    var checks by remember { mutableStateOf(r.lines.withIndex().mapNotNull { (i, l) -> l.check?.let { i to it } }.toMap()) }
-    val (steps, params) = Teach.build(r.lines, keep, literal, checks)
-    val ask = r.ask ?: r.askId?.let { UserAsk.byId(it) }
     val ctx = LocalContext.current
+    val cs = MiuixTheme.colorScheme
+    val ask = r.ask ?: r.askId?.let { UserAsk.byId(it) }
+    val appLabel = remember(r.app) { r.app?.let { VScreenOwnership.label(ctx, it) } ?: tr(S.teach_review_app_not_recognised) }
+    val initialDefaultName = remember(r) { defaultName(r) }
+    var name by remember(r) { mutableStateOf(initialDefaultName) }
+    var nameEdited by remember(r) { mutableStateOf(false) }
+    var keep by remember(r) { mutableStateOf(r.lines.indices.toSet()) }
+    var literal by remember(r) { mutableStateOf(emptySet<Int>()) }
+    var checks by remember(r) { mutableStateOf(r.lines.withIndex().mapNotNull { (i, l) -> l.check?.let { i to it } }.toMap()) }
+    val (steps, params) = Teach.build(r.lines, keep, literal, checks)
     var sure by remember { mutableStateOf(false) }
 
-    // Inline field selection for saving a local query (uses the same glass/backdrop look as AskActivity & ReviewPane).
+    val queryGroup = r.query
+    val canQuery = !screenGone && ask == null && ManualScreen.isManual(r.session) && queryGroup != null
+    // Default to Local Query when user recorded 0 steps (direct readout), otherwise default to Routine.
+    var saveMode by remember(r, canQuery) {
+        mutableStateOf(if (canQuery && r.lines.isEmpty()) ReviewSaveMode.QUERY else ReviewSaveMode.ROUTINE)
+    }
+
     var pickingOutput by remember(r) { mutableStateOf(false) }
     var queryOutputs by remember(r) { mutableStateOf(emptyList<FieldRule>()) }
     var queryStatus by remember(r) { mutableStateOf<String?>(null) }
-
-    val queryGroup = r.query
+    var queryRequest by remember(r) { mutableStateOf<QuerySave?>(null) }
+    var adjustStepMarkers by remember(r) { mutableStateOf(false) }
+    // Auto-select the first recognized marker per step so 95% of users never have to pick page markers manually.
     val markers = remember(r) {
-        mutableStateListOf<String?>().apply { queryGroup?.taps?.forEach { add(it.markers.singleOrNull()) } }
+        mutableStateListOf<String?>().apply { queryGroup?.taps?.forEach { add(it.markers.firstOrNull()) } }
     }
-    var querySaved by remember(r) { mutableStateOf(false) }
-    var savingQuery by remember(r) { mutableStateOf(false) }
+    val savingQuery = queryRequest != null
+
     BackHandler(enabled = pickingOutput) { pickingOutput = false }
     if (pickingOutput && queryGroup != null && !screenGone) {
         LocalFieldSelectPane(
@@ -139,6 +153,11 @@ internal fun ReviewPane(
                 } else {
                     queryOutputs = more
                     queryStatus = null
+                    // Replace the generic timestamp name with a clear "App-Label" name unless user already typed one.
+                    if (!nameEdited && queryOutputs.size == 1) {
+                        val autoName = "$appLabel-${result.rule.label}".replace(Regex("\\s+"), "-").take(32)
+                        if (LocalQueries.text(autoName, 40)) name = autoName
+                    }
                 }
                 pickingOutput = false
             },
@@ -149,67 +168,211 @@ internal fun ReviewPane(
     LaunchedEffect(savingQuery) {
         onProtectionDemand(if (savingQuery) ProtectionDemand.CAPTURE_NEUTRAL else ProtectionDemand.LIVE_OPEN)
     }
+    LaunchedEffect(queryRequest) {
+        val req = queryRequest ?: return@LaunchedEffect
+        val job = currentCoroutineContext()[Job]
+        try {
+            val ready = withTimeoutOrNull(2_000L) { protection.neutralCaptureReady.first { it } } == true
+            if (!ready) {
+                queryStatus = tr(S.field_unavailable)
+                return@LaunchedEffect
+            }
+            withContext(Dispatchers.IO) {
+                saveLocalQueryFromLesson(ctx, r, req.name, req.markers, req.outputs, req.epoch) { job?.isActive == false }
+            }
+            Toast.makeText(ctx, tr(S.local_query_saved), Toast.LENGTH_SHORT).show()
+            Teach.clearResult(ctx)
+            onLeave()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            queryStatus = querySaveProblem(e)
+        } finally {
+            queryRequest = null
+        }
+    }
+
+    val selectedMarkers = markers.filterNotNull()
+    val queryValid = queryGroup != null && selectedMarkers.size == queryGroup.taps.size && queryOutputs.isNotEmpty() && runCatching {
+        LocalQueries.verify(checkNotNull(r.app), queryGroup.reviewed(selectedMarkers), queryOutputs)
+    }.isSuccess
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 1. Clean header card with friendly app name + clear 1-line description.
             Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(tr(S.teach_review_save_this_routine), fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                ask?.let { Text(tr(S.teach_review_asked_you_to_show, it.tokenName, it.title), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary) }
-                Text((r.app ?: tr(S.teach_review_app_not_recognised)) + " · " + steps(r.lines.size),
-                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // 1.4.0-beta11: nobody waits for it (no request, or the request ended while recording): say where it goes.
-                if (ask == null) Text(tr(S.teach_review_no_agent_is_waiting_for),
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            OutlinedTextField(name, { name = it.replace(Regex("\\s+"), "-").take(32) }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text(tr(S.teach_review_name_agents_call_it_with)) }, shape = RoundedCornerShape(18.dp))
-            if (r.lines.isEmpty()) Text(tr(S.teach_review_nothing_was_recorded), fontSize = 15.sp)
-            r.lines.forEachIndexed { i, l -> StepRow(i, l, i in keep, i in literal, params = paramOf(r.lines, keep, literal, i),
-                onKeep = { keep = if (i in keep) keep - i else keep + i }, onLiteral = { literal = if (i in literal) literal - i else literal + i },
-                check = checks[i], onCheck = { v -> checks = if (v == null) checks - i else checks + (i to v.take(80)) }) }
-            if (!screenGone && ManualScreen.isManual(r.session)) {
-                if (queryGroup != null) {
-                    QueryDraftCard(
-                        lesson = r,
-                        name = name,
-                        canKeep = keep.size == r.lines.size && checks.isEmpty(),
-                        outputs = queryOutputs,
-                        markers = markers,
-                        saved = querySaved,
-                        protection = protection,
-                        onSavingChanged = { savingQuery = it },
-                        onSaved = { querySaved = true },
-                        status = queryStatus,
-                        onPickOutput = { pickingOutput = true },
-                        onRemoveOutput = { idx -> queryOutputs = queryOutputs.filterIndexed { n, _ -> n != idx }; queryStatus = null },
-                        onStatus = { queryStatus = it },
+                Text(tr(S.teach_review_save_this_routine), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
+                ask?.let { Text(tr(S.teach_review_asked_you_to_show, it.tokenName, it.title), fontSize = 14.sp, color = cs.primary) }
+                Text("$appLabel · ${steps(r.lines.size)}", fontSize = 13.sp, color = cs.onSurfaceVariantSummary)
+                if (ask == null) {
+                    Text(
+                        tr(if (saveMode == ReviewSaveMode.QUERY) S.local_query_draft_hint else S.teach_review_no_agent_is_waiting_for),
+                        fontSize = 12.5.sp, lineHeight = 18.sp, color = cs.onSurfaceVariantSummary,
                     )
-                } else {
-                    Text(tr(S.local_query_ineligible), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp))
                 }
             }
-            if (keep.isNotEmpty()) Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp), lift = false).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(tr(S.teach_review_how_an_agent_runs_it), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("act \"use $name" + (1..params).joinToString("") { " <$it>" } + "\"", fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+
+            // 2. Explicit 2-mode pill switch (ONLY when manual & eligible for local query — one clear goal at a time).
+            if (canQuery) {
+                Row(
+                    Modifier.fillMaxWidth().glass(RoundedCornerShape(50), lift = false).padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    GlassPill(tr(S.teach_review_mode_routine), primary = saveMode == ReviewSaveMode.ROUTINE, modifier = Modifier.weight(1f)) {
+                        if (!savingQuery) saveMode = ReviewSaveMode.ROUTINE
+                    }
+                    GlassPill(tr(S.teach_review_mode_query), primary = saveMode == ReviewSaveMode.QUERY, modifier = Modifier.weight(1f)) {
+                        if (!savingQuery) saveMode = ReviewSaveMode.QUERY
+                    }
+                }
+            }
+
+            // 3. Clean name input (no CLI "use" syntax jargon).
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.replace(Regex("\\s+"), "-").take(32); nameEdited = true },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(tr(S.teach_review_name_agents_call_it_with)) },
+                shape = RoundedCornerShape(18.dp),
+            )
+
+            // 4. Mode-specific content: either recorded routine steps OR local query output selection.
+            if (saveMode == ReviewSaveMode.QUERY && queryGroup != null) {
+                Column(
+                    Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp), lift = false).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(tr(S.local_query_title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+                    if (queryOutputs.isEmpty()) {
+                        PrimaryButton(
+                            onClick = { pickingOutput = true },
+                            enabled = !savingQuery,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(tr(S.local_query_pick_output), fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            queryOutputs.forEachIndexed { i, rule ->
+                                Row(
+                                    Modifier.clip(RoundedCornerShape(50))
+                                        .background(cs.primaryContainer)
+                                        .border(1.dp, cs.primary.copy(alpha = 0.3f), RoundedCornerShape(50))
+                                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        rule.label + if (rule.unit.isNotEmpty()) " (${rule.unit})" else "",
+                                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.primary,
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Box(
+                                        Modifier.size(22.dp).clip(CircleShape).clickable(enabled = !savingQuery) {
+                                            queryOutputs = queryOutputs.filterIndexed { n, _ -> n != i }
+                                            queryStatus = null
+                                        },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Filled.Close, tr(S.automation_delete), tint = cs.primary, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                            }
+                        }
+                        if (queryOutputs.size < LocalQueries.MAX_OUTPUTS) {
+                            SoftButton(onClick = { pickingOutput = true }, enabled = !savingQuery, compact = true) {
+                                Text(tr(S.local_query_add_option))
+                            }
+                        }
+                    }
+
+                    // Show navigation steps compactly; only offer marker chips when a user explicitly opens adjustment.
+                    if (queryGroup.taps.isNotEmpty()) {
+                        val hasAlternatives = queryGroup.taps.any { it.markers.size > 1 }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                tr(S.teach_review_query_steps_auto, queryGroup.taps.size),
+                                fontSize = 12.5.sp, color = cs.onSurfaceVariantSummary, modifier = Modifier.weight(1f),
+                            )
+                            if (hasAlternatives) {
+                                Text(
+                                    tr(S.teach_review_query_adjust_steps),
+                                    fontSize = 12.5.sp, color = cs.primary, fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { adjustStepMarkers = !adjustStepMarkers }.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        if (adjustStepMarkers) {
+                            queryGroup.taps.forEachIndexed { i, step ->
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(tr(S.local_query_step, i + 1, step.target), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cs.onSurface)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        step.markers.forEach { choice ->
+                                            val picked = markers[i] == choice
+                                            GlassPill(choice, primary = picked) { if (!savingQuery) markers[i] = choice }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    queryStatus?.let {
+                        Text(it, fontSize = 12.5.sp, color = Palette.stopped)
+                    }
+                }
+            } else {
+                if (r.lines.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp), lift = false).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(tr(S.teach_review_nothing_was_recorded), fontSize = 14.sp, lineHeight = 20.sp, color = cs.onSurfaceVariantSummary)
+                    }
+                }
+                r.lines.forEachIndexed { i, l -> StepRow(i, l, i in keep, i in literal, params = paramOf(r.lines, keep, literal, i),
+                    onKeep = { keep = if (i in keep) keep - i else keep + i }, onLiteral = { literal = if (i in literal) literal - i else literal + i },
+                    check = checks[i], onCheck = { v -> checks = if (v == null) checks - i else checks + (i to v.take(80)) }) }
+                if (keep.isNotEmpty()) Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp), lift = false).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(tr(S.teach_review_how_an_agent_runs_it), fontSize = 12.sp, color = cs.onSurfaceVariantSummary)
+                    Text("act \"use $name" + (1..params).joinToString("") { " <$it>" } + "\"", fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = cs.onSurface)
+                }
             }
         }
+
+        // 5. ONE clear bottom action bar (no competing duplicate save buttons!).
         Row(Modifier.fillMaxWidth().glassSheet(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // 1.4.0-beta11: discarding asks once more (it cannot be undone).
-            if (querySaved) LinkButton(enabled = !savingQuery, onClick = { Teach.clearResult(ctx); onLeave() }, compact = true) {
-                Text(tr(S.connect_done), fontWeight = FontWeight.SemiBold)
-            } else LinkButton(enabled = !savingQuery, onClick = { if (sure) { discard(ctx, r); onLeave() } else sure = true }, compact = true) {
-                Text(if (sure) tr(S.asks_discard_for_sure) else tr(S.asks_discard), color = if (sure) Palette.stopped else MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            LinkButton(enabled = !savingQuery, onClick = { if (sure) { discard(ctx, r); onLeave() } else sure = true }, compact = true) {
+                Text(if (sure) tr(S.asks_discard_for_sure) else tr(S.asks_discard), color = if (sure) Palette.stopped else cs.onSurfaceVariantSummary)
             }
             Spacer(Modifier.weight(1f))
-            // 1.4.0-beta11: 重录 stays on this page (the live pane); without the screen it is off and says why.
             SoftButton(enabled = !screenGone && !savingQuery, onClick = onAgain, compact = true) {
                 Text(if (screenGone) tr(S.fullscreen_activity_background_screen_closed_cannot_record) else tr(S.teach_review_record_again))
             }
-            PrimaryButton(enabled = !savingQuery && name.isNotBlank() && keep.isNotEmpty() && r.app != null, onClick = { save(ctx, r, name, steps, params, keep); onLeave() }, compact = true) {
-                Text(tr(S.automation_save), fontWeight = FontWeight.SemiBold)
+            if (saveMode == ReviewSaveMode.QUERY && queryGroup != null) {
+                if (queryOutputs.isEmpty()) {
+                    PrimaryButton(enabled = !savingQuery, onClick = { pickingOutput = true }, compact = true) {
+                        Text(tr(S.local_query_pick_output), fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    PrimaryButton(
+                        enabled = !savingQuery && queryValid && LocalQueries.text(name, 40),
+                        onClick = { queryRequest = QuerySave(name, selectedMarkers, queryOutputs, Control.epoch) },
+                        compact = true,
+                    ) {
+                        Text(tr(S.local_query_save), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            } else {
+                PrimaryButton(
+                    enabled = !savingQuery && name.isNotBlank() && keep.isNotEmpty() && r.app != null,
+                    onClick = { save(ctx, r, name, steps, params, keep); onLeave() },
+                    compact = true,
+                ) {
+                    Text(tr(S.teach_review_save_routine), fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
@@ -286,119 +449,6 @@ private fun save(ctx: Context, r: Teach.Result, name: String, steps: String, par
 private fun discard(ctx: Context, r: Teach.Result) {
     r.askId?.let { UserAsk.answer(ctx, it, false) }
     Teach.clearResult(ctx)
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun QueryDraftCard(
-    lesson: Teach.Result,
-    name: String,
-    canKeep: Boolean,
-    outputs: List<FieldRule>,
-    markers: MutableList<String?>,
-    saved: Boolean,
-    protection: WindowProtectionHandle,
-    onSavingChanged: (Boolean) -> Unit,
-    onSaved: () -> Unit,
-    status: String?,
-    onPickOutput: () -> Unit,
-    onRemoveOutput: (Int) -> Unit,
-    onStatus: (String?) -> Unit,
-) {
-    val group = lesson.query ?: return
-    val ctx = LocalContext.current
-    var request by remember(lesson) { mutableStateOf<QuerySave?>(null) }
-
-    LaunchedEffect(request != null) { onSavingChanged(request != null) }
-    DisposableEffect(Unit) { onDispose { onSavingChanged(false) } }
-
-    LaunchedEffect(request) {
-        val save = request ?: return@LaunchedEffect
-        val job = currentCoroutineContext()[Job]
-        try {
-            val ready = withTimeoutOrNull(2_000L) { protection.neutralCaptureReady.first { it } } == true
-            if (!ready) {
-                onStatus(tr(S.field_unavailable))
-                return@LaunchedEffect
-            }
-            withContext(Dispatchers.IO) {
-                saveLocalQueryFromLesson(ctx, lesson, save.name, save.markers, save.outputs, save.epoch) { job?.isActive == false }
-            }
-            onSaved()
-            onStatus(tr(S.local_query_saved))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            onStatus(querySaveProblem(e))
-        } finally { request = null }
-    }
-
-    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp), lift = false).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(tr(S.local_query_title), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Text(tr(S.local_query_draft_hint), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp)
-        if (!canKeep) Text(tr(S.local_query_full_lesson), fontSize = 12.5.sp, color = Palette.stopped)
-        if (canKeep && !saved) {
-            group.taps.forEachIndexed { i, step ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(tr(S.local_query_step, i + 1, step.target), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        step.markers.forEach { choice ->
-                            val picked = markers[i] == choice
-                            val shape = RoundedCornerShape(50)
-                            Box(
-                                Modifier.clip(shape)
-                                    .background(if (picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
-                                    .border(1.dp, if (picked) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
-                                    .clickable(enabled = request == null) { markers[i] = choice }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text(choice, fontSize = 12.5.sp,
-                                    color = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal)
-                            }
-                        }
-                    }
-                }
-            }
-            if (outputs.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    outputs.forEachIndexed { i, rule ->
-                        Row(
-                            Modifier.clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(rule.label + if (rule.unit.isNotEmpty()) " (${rule.unit})" else "",
-                                fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(4.dp))
-                            Box(Modifier.size(22.dp).clip(CircleShape).clickable(enabled = request == null) { onRemoveOutput(i) },
-                                contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.Close, tr(S.automation_delete), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                            }
-                        }
-                    }
-                }
-            }
-            val selected = markers.filterNotNull()
-            val valid = selected.size == group.taps.size && outputs.isNotEmpty() && runCatching {
-                LocalQueries.verify(checkNotNull(lesson.app), group.reviewed(selected), outputs)
-            }.isSuccess
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                SoftButton(onClick = onPickOutput, enabled = outputs.size < LocalQueries.MAX_OUTPUTS && request == null, compact = true) {
-                    Text(tr(if (outputs.isEmpty()) S.local_query_pick_output else S.local_query_add_option))
-                }
-                PrimaryButton(enabled = valid && LocalQueries.text(name, 40) && request == null,
-                    onClick = { request = QuerySave(name, selected, outputs, Control.epoch) }, compact = true) {
-                    Text(tr(S.local_query_save), fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-        status?.let {
-            Text(it, fontSize = 12.5.sp, color = if (saved) Palette.takeover else Palette.stopped)
-        }
-    }
 }
 
 /**

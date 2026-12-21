@@ -38,6 +38,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -1200,8 +1203,9 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
             exit = androidx.compose.animation.shrinkVertically(ease, shrinkTowards = Alignment.Top) + fadeOut(androidx.compose.animation.core.tween(160))) {
             val rv = review
             val stripShape = RoundedCornerShape((18 * k).dp)
-            if (showing) androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().eatTouches().glassSheet(stripShape).border(1.dp, cs.primary.copy(alpha = 0.30f), stripShape)
-                .padding(horizontal = (12 * k).dp, vertical = (11 * k).dp)
+            if (showing) androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().heightIn(max = 220.dp).eatTouches().glassSheet(stripShape).border(1.dp, cs.primary.copy(alpha = 0.30f), stripShape)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = (11 * k).dp, vertical = (9 * k).dp)
                 .onSizeChanged { sz -> if (sz.height.toFloat() != Overlay.cardH.floatValue) { Overlay.cardH.floatValue = sz.height.toFloat() }; Overlay.fitGroup() }) {
                 LessonStrip(owner, k, withHead = true, onSay = { Surface.openLive(octx, say = true) })
             }
@@ -1323,37 +1327,41 @@ private fun RoundBtn(icon: ImageVector, desc: String, bg: Color, tint: Color, bo
  */
 @Composable
 internal fun DockTab(mode: Mode, right: Boolean, asking: Int = 0) {
-    val cs = MiuixTheme.colorScheme
     val shape = if (right) RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp) else RoundedCornerShape(topEnd = 30.dp, bottomEnd = 30.dp)
+    val tabFill = Brush.verticalGradient(listOf(Color(0xFF6B5CE7), Color(0xFF5347A3)))
     if (asking > 0) {
         val pulse = if (shouldAnimateLook()) {
             val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "ask")
-            t.animateFloat(0.35f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "pulse").value
+            t.animateFloat(0.45f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "pulse").value
         } else 1f
         Box(
             Modifier.width(Overlay.TAB_W.dp).height(Overlay.TAB_H.dp)
-                .shadow(14.dp, shape, ambientColor = cs.primary, spotColor = cs.primary)
-                .glassSheet(shape)
-                .border(1.5.dp, cs.primary.copy(alpha = pulse), shape),
+                .shadow(14.dp, shape, ambientColor = Palette.brand, spotColor = Palette.brand)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF8C6BFF), Color(0xFF6252CC))))
+                .border(1.5.dp, Color.White.copy(alpha = 0.45f + 0.4f * pulse), shape),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.offset(x = if (right) 2.dp else (-2).dp)) { AskMark(18f, asking, 0.55f + 0.45f * pulse) }
+            Box(Modifier.offset(x = if (right) 2.dp else (-2).dp)) { AskMark(18f, asking, 0.70f + 0.30f * pulse) }
         }
         return
     }
     Box(
         Modifier.width(Overlay.TAB_W.dp).height(Overlay.TAB_H.dp)
-            .glassSheet(shape),
+            .shadow(10.dp, shape, ambientColor = Color(0x555347A3), spotColor = Color(0x665347A3))
+            .clip(shape)
+            .background(tabFill)
+            .border(1.dp, Color(0x4DFFFFFF), shape),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.offset(x = if (right) 2.dp else (-2).dp).size(width = 11.dp, height = 20.dp)
-                .glowBorder(mode, 3.5.dp, width = 1.6.dp, pad = 2.dp)
-                .clip(RoundedCornerShape(3.5.dp)).background(cs.surfaceContainerHighest),
+            Modifier.offset(x = if (right) 2.dp else (-2).dp).size(width = 12.dp, height = 21.dp)
+                .glowBorder(mode, 4.dp, width = 1.8.dp, pad = 2.dp)
+                .clip(RoundedCornerShape(4.dp)).background(Color(0xFF231C4A)),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            // A navigation bar at its bottom: it reads as a phone screen, not an empty frame.
-            Box(Modifier.padding(bottom = 2.dp).width(5.dp).height(1.2.dp).clip(RoundedCornerShape(1.dp)).background(cs.onSurface.copy(alpha = 0.65f)))
+            // Crisp white bottom gesture bar inside the mini phone so it reads unmistakably at any screen edge.
+            Box(Modifier.padding(bottom = 2.5.dp).width(5.5.dp).height(1.4.dp).clip(RoundedCornerShape(1.dp)).background(Color(0xE6FFFFFF)))
         }
     }
 }

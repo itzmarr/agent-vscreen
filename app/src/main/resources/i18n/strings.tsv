@@ -890,22 +890,20 @@ liveness_unknown_reason	ui	原因未知	unknown reason	理由不明	motivo desco
 liveness_vivo_high_background_power_use	ui	vivo 后台高耗电	vivo High background power use	vivo の高バックグラウンド電力消費	vivo: Consumo elevado en segundo plano
 liveness_with_the_screen_on_the	ui	亮屏时系统在后台冻结过本应用 {0} 次（最近一次 {1} 秒）：冻结期间 agent 的命令会一直等，直到你打开本应用。	With the screen on, the system froze this app in the background {0} times (last time {1} s): while frozen, the agent's commands wait until you open this app.	画面オンのまま、システムがこのアプリをバックグラウンドで{0}回凍結しました（最後は{1}秒）。凍結中は、このアプリを開くまでエージェントのコマンドが待たされます。	Con la pantalla encendida, el sistema congeló esta aplicación en segundo plano {0} veces (la última hace {1} s). Mientras está congelada, los comandos del agente quedan en espera hasta que abras esta aplicación.
 liveness_xiaomi_autostart	ui	小米 自启动管理	Xiaomi Autostart	Xiaomi の自動起動	Xiaomi: Inicio automático
-local_query_add_option	ui	再加一行备选	Add another row	別の行を追加	Añadir otra fila
+local_query_add_option	ui	再加一项	Add another	もう一つ追加	Añadir otro
 local_query_all	ui	全部查询	All queries	すべてのクエリ	Todas las consultas
 local_query_app_updated	ui	应用在保存这项查询后更新过。页面变了的话，查询会停在那一步，可以只修那一步。	The app was updated after this query was saved. If a page changed, the query stops there and you can repair just that step.	このクエリを保存した後にアプリが更新されました。ページが変わっていればクエリはそこで止まり、その手順だけ直せます。	La app se actualizó después de guardar esta consulta. Si alguna página cambió, la consulta se detendrá allí y podrás reparar solo ese paso.
 local_query_cancelled	ui	查询已停止。	The query stopped.	クエリを止めました。	La consulta se detuvo.
 local_query_checked	ui	{0} 核对 · {1}	Checked {0} · {1}	{0} に確認 · {1}	Comprobado {0} · {1}
 local_query_current_page	ui	只读取当前页，不点按。	Reads the current page only. No taps.	現在のページだけを読み、タップはしません。	Solo lee la página actual. Sin toques.
 local_query_delete_confirm	ui	删除本机查询「{0}」？所有版本以及已开放给私人配对的授权都会失效。	Delete saved query "{0}"? All revisions and any private-pairing grants for it will stop working.	保存したクエリ「{0}」を削除しますか？すべてのバージョンとプライベート連携への公開が無効になります。	¿Eliminar la consulta guardada «{0}»? Todas las revisiones y permisos de vinculación privada dejarán de funcionar.
-local_query_draft_hint	ui	为每一步选一个能认出该页的标题，再圈选最后一页的结果。只保存你选的这些条件，不发给 agent。	For each tap, pick a title that tells its page apart, then select a result on the last page. Only the rules you pick are saved; nothing is sent to an agent.	各タップで、そのページを見分けられる見出しを選び、最後のページで結果を選びます。保存するのは選んだ条件だけで、エージェントには何も送りません。	Para cada toque, elige un título que identifique su página y luego selecciona un resultado en la última página. Solo se guardan las reglas que elijas; no se envía nada a ningún agente.
+local_query_draft_hint	ui	在副屏上点一下想读取的数值或状态即可。之后可在本机一键重读最新值，截图不发给 agent。	Tap the value or status to read on the screen. Refresh it on this phone anytime; screenshots stay local.	画面上で読み取る値や状態をタップするだけ。端末内でいつでも再取得でき、画像はエージェントに送りません。	Toca el valor o estado en la pantalla. Podrás actualizarlo en este teléfono cuando quieras sin enviar capturas a los agentes.
 local_query_empty	ui	还没有查询。在首页「在副屏打开应用」，接管后示教最多四次文字按钮点按，在保存页另存为查询。	No queries yet. Open an app on the background screen from the home page, take over and record a routine of up to four text-button taps, then save it as a query on the save page.	クエリはまだありません。ホームでバックグラウンド画面にアプリを開き、引き継いで文字ボタンのタップ（最大 4 回）をお手本として記録し、保存ページでクエリとして保存します。	Aún no hay consultas. Abre una app en la pantalla en segundo plano desde la página de inicio, toma el control y graba una rutina de hasta cuatro toques en botones de texto; luego guárdala como consulta en la página de guardado.
 local_query_failed	ui	查询没有完成。	The query did not finish.	クエリは完了しませんでした。	La consulta no terminó.
 local_query_fix_hint	ui	原来的按钮：「{0}」。选当前页的标题和按钮，核对后另存为新版本。这一步不会被点按。	The old button: "{0}". Pick this page's title and button, then save a new revision. This step is not tapped.	以前のボタン：「{0}」。このページの見出しとボタンを選び、新しい版として保存します。この手順はタップしません。	Botón anterior: «{0}». Elige el título y el botón de esta página y guarda una versión nueva. Este paso no se toca.
 local_query_full	ui	最多保存 {0} 项查询。先删除一项。	You can keep up to {0} queries. Delete one first.	保存できるクエリは最大 {0} 件です。先に一つ削除してください。	Puedes guardar hasta {0} consultas. Elimina una primero.
-local_query_full_lesson	ui	查询要保留完整的点按路线，不能跳过或删掉中间的步骤。	A query keeps the whole tap route. Steps in between cannot be skipped or removed.	クエリはタップの経路全体を保ちます。途中の手順は省いたり消したりできません。	Una consulta conserva toda la ruta de toques. No se pueden saltar ni quitar pasos intermedios.
 local_query_halt_at	ui	停在第 {0} 步，已尝试点按 {1} 次。	Stopped at step {0} after {1} tap attempts.	手順 {0} で止まりました。試したタップは {1} 回です。	Se detuvo en el paso {0} tras {1} intentos de toque.
-local_query_ineligible	ui	这次示教不能另存为查询。请在你自己打开的副屏上重新示教：最多四次文字按钮点按，不输入文字，不用手势。	This routine cannot be saved as a query. Record it again on a background screen you opened yourself: up to four text-button taps, no typing, no gestures.	このお手本はクエリとして保存できません。自分で開いたバックグラウンド画面で記録し直してください。文字ボタンのタップは最大 4 回で、文字入力やジェスチャーは使いません。	Esta rutina no se puede guardar como consulta. Vuelve a grabarla en una pantalla en segundo plano que hayas abierto tú: hasta cuatro toques en botones de texto, sin escribir ni gestos.
-local_query_keep_output	ui	保留查找条件	Keep the lookup rule	検索条件を残す	Conservar la regla de búsqueda
+local_query_keep_output	ui	保留此项	Keep this item	この項目を保持	Conservar este elemento
 local_query_last_checked	ui	上次成功：{0} · {1}（不是这次的结果）	Last success: {0} · {1} (not from this run)	前回の成功：{0} · {1}（今回の結果ではありません）	Último resultado correcto: {0} · {1} (no es de esta ejecución)
 local_query_marker	ui	页面标题	Page title	ページの見出し	Título de la página
 local_query_name_taken	ui	这个应用已经有一项叫「{0}」的查询。换一个名字。	This app already has a query named "{0}". Choose another name.	このアプリには「{0}」というクエリがすでにあります。別の名前にしてください。	Esta app ya tiene una consulta llamada «{0}». Elige otro nombre.
@@ -916,7 +914,7 @@ local_query_open_on_screen	ui	在副屏打开	Open on screen	副画面で開く	
 local_query_option_conflict	ui	备选行要在同一页、标签不同，结果类型和单位相同。	Pick a different label on the same page, with the same kind of result and unit.	同じページで別のラベルを選んでください。結果の種類と単位は同じにします。	Elige otra etiqueta en la misma página, con el mismo tipo de resultado y unidad.
 local_query_own_screen	ui	在你自己接管的副屏上运行。副屏或控制权变了就会停下。	Run it on a background screen you took over. It stops if the screen or control changes.	引き継いだバックグラウンド画面で実行します。画面や操作権が変わると止まります。	Ejecútala en una pantalla en segundo plano que controles. Se detiene si cambia la pantalla o el control.
 local_query_page_not_reached	ui	点按后没有到达下一页。	The next page did not appear after the tap.	タップの後に次のページが表示されませんでした。	La página siguiente no apareció después del toque.
-local_query_pick_output	ui	圈选查询结果	Select the result	結果を選ぶ	Seleccionar el resultado
+local_query_pick_output	ui	点选要读取的项	Pick what to read	読み取る項目を選ぶ	Elegir qué leer
 local_query_repair_step	ui	只修第 {0} 步	Repair step {0} only	手順 {0} だけ直す	Reparar solo el paso {0}
 local_query_repaired	ui	已保存版本 {0}，原来的版本也保留。查询没有接着运行。	Saved revision {0}; the earlier one is kept. The query did not go on.	版 {0} を保存しました。以前の版も残っています。クエリは続けて実行していません。	Se guardó la versión {0}; la anterior se conserva. La consulta no continuó.
 local_query_restore	ui	其他版本	Other revisions	他の版	Otras versiones
@@ -924,10 +922,10 @@ local_query_result_option	ui	结果行	Result row	結果の行	Fila del resultad
 local_query_run	ui	刷新	Refresh	更新	Actualizar
 local_query_run_steps	ui	按 {0} 步运行	Run {0} step(s)	{0} ステップを実行	Ejecutar {0} paso(s)
 local_query_running	ui	正在刷新，随时可以停止。	Refreshing. You can stop at any time.	更新中です。いつでも止められます。	Actualizando. Puedes detenerla en cualquier momento.
-local_query_save	ui	另存为查询	Save as a query	クエリとして保存	Guardar como consulta
+local_query_save	ui	保存查询	Save query	クエリを保存	Guardar consulta
 local_query_save_failed	ui	没有完成。检查当前页面、你的选择和手机存储。	Could not finish. Check the current page, your choices and the phone's storage.	完了できませんでした。現在のページ、選んだ内容、端末の空き容量を確認してください。	No se pudo terminar. Comprueba la página actual, lo que elegiste y el almacenamiento del teléfono.
 local_query_save_revision	ui	保存修好的版本	Save the repaired revision	直した版を保存	Guardar la versión reparada
-local_query_saved	ui	已另存为查询。原来的示教还可以另外保存。	Saved as a query. You can still save the routine itself separately.	クエリとして保存しました。お手本そのものも別に保存できます。	Se guardó como consulta. Aún puedes guardar la rutina por separado.
+local_query_saved	ui	已保存为本机查询	Saved as an on-device query	端末内クエリとして保存しました	Guardado como consulta local
 local_query_set_aside	ui	有 {0} 项查询读不出来，已移到一边，没有删除。其余查询照常可用。	{0} queries could not be read and were moved aside, not deleted. The others work as before.	{0} 件のクエリが読み取れなかったため、削除せずに別に移しました。ほかのクエリは今までどおり使えます。	{0} consultas no se pudieron leer y se apartaron sin eliminarlas. Las demás funcionan como antes.
 local_query_signer_changed	ui	这个应用的签名变了，可能不是原来那个应用。这项查询只能删除。	This app's signature changed, so it may not be the same app. This query can only be deleted.	このアプリの署名が変わったため、同じアプリではないかもしれません。このクエリは削除しかできません。	La firma de esta app cambió, así que puede no ser la misma app. Esta consulta solo se puede eliminar.
 local_query_source_ocr	ui	文字识别	Text recognition	文字認識	Reconocimiento de texto
@@ -1958,13 +1956,18 @@ teach_review_filled_by_the_agent_each	ui	由 agent 每次填（{{0}}）· 点这
 teach_review_filled_in_by_the_agent	ui	每次由 agent 填写（{{0}}），本次为「{1}」 · 点按改为固定此值	Filled in by the agent each time ({{0}}), "{1}" this time · tap to fix this value	毎回エージェントが入力（{{0}}）、今回は「{1}」 · タップでこの値に固定	Lo rellena el agente cada vez ({{0}}), esta vez "{1}" · toca para fijar este valor
 teach_review_fixed_to_tap_to_let	ui	固定设置为「{0}」 · 点按改为由 agent 填写	Fixed to "{0}" · tap to let the agent fill it in	「{0}」に固定 · タップでエージェントの入力に変更	Fijado en "{0}" · toca para que lo rellene el agente
 teach_review_how_an_agent_runs_it	ui	agent 这样用	How an agent runs it	エージェントの実行方法	Cómo lo ejecuta un agente
-teach_review_name_agents_call_it_with	ui	名称（agent 用 use 名称 调用）	Name (agents call it with use <name>)	名前（エージェントは use 名前 で呼び出します）	Nombre (los agentes lo invocan con use <nombre>)
-teach_review_no_agent_is_waiting_for	ui	没有 agent 在等待这段示教。保存后归你所有，所有 agent 都可以 use。	No agent is waiting for this routine. It is saved as your own, and every agent can use it.	待っているエージェントはいません。自分のお手本として保存され、どのエージェントでも use できます。	Ningún agente está esperando esta rutina. Se guarda como tuya y todos los agentes pueden usarla con use.
-teach_review_nothing_was_recorded	ui	没有记到操作。	Nothing was recorded.	何も記録されませんでした。	No se grabó ninguna acción.
+teach_review_mode_query	ui	保存为本机查询	On-device query	端末内クエリ	Consulta local
+teach_review_mode_routine	ui	保存为示教	Save routine	お手本を保存	Guardar rutina
+teach_review_name_agents_call_it_with	ui	名称	Name	名前	Nombre
+teach_review_no_agent_is_waiting_for	ui	保存为操作步骤后，下次 agent 可直接按你的示范完成同类任务。	Saved as reusable steps so agents can follow your demonstration next time.	手順として保存すると、次回エージェントがそのまま再現できます。	Al guardarla como pasos, los agentes podrán repetir tu demostración la próxima vez.
+teach_review_nothing_was_recorded	ui	还没有录到操作步骤。点下方「重新录制」回到副屏操作即可。	No steps recorded yet. Tap Record again to return to the screen.	まだ操作が記録されていません。下の「再記録」から操作してください。	Aún no se grabaron pasos. Toca Grabar de nuevo para volver a la pantalla.
+teach_review_query_adjust_steps	ui	调整步骤标题	Adjust step titles	手順見出しを調整	Ajustar títulos
+teach_review_query_steps_auto	ui	已自动识别 {0} 步到达路径	Matched {0} navigation step(s) automatically	{0} ステップの移動経路を自動認識しました	Se detectaron {0} paso(s) automáticamente
 teach_review_record_again	ui	重新录制	Record again	再記録	Grabar de nuevo
 teach_review_remove_this_check	ui	去掉这个检查	Remove this check	この確認を削除	Quitar esta comprobación
 teach_review_routine	ui	示教	routine	お手本	rutina
-teach_review_save_this_routine	ui	保存刚才的示教	Save this routine	このお手本を保存	Guardar esta rutina
+teach_review_save_routine	ui	保存示教	Save routine	お手本を保存	Guardar rutina
+teach_review_save_this_routine	ui	完成录制	Finish recording	記録を完了	Finalizar grabación
 teach_review_saved_as	ui	已存成「{0}」	Saved as "{0}"	「{0}」として保存しました	Guardada como "{0}"
 teach_review_the_password_is_not_saved	ui	不会保存密码，调用时由 agent 填写	The password is not saved; the agent fills it in when calling	パスワードは保存されません。呼び出し時にエージェントが入力します	La contraseña no se guarda; el agente la rellena al invocar la rutina
 thermal_guard_agent_vscreen_stopped_due_to	ui	Agent-VScreen 已因过热停止	Agent-VScreen stopped due to heat	Agent-VScreen は過熱のため停止しました	Agent-VScreen se detuvo por sobrecalentamiento

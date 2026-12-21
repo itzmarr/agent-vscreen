@@ -654,8 +654,8 @@ class FullscreenActivity : PageActivity() {
                         onKey = { k -> if (k == "enter") Teach.commitTyping(); vscreenUserInput(session) { Teach.key(k); VScreenShell.key(it, k) } },
                     ).also { view = it } }, Modifier.size(1.dp).alpha(0f))
                 }
-                if (!hideControls) Row(Modifier.onSizeChanged { rowH = it.height.toFloat() }.eatTouches().glassSheet(RoundedCornerShape(30.dp)).padding(horizontal = 8.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!hideControls) Row(Modifier.onSizeChanged { rowH = it.height.toFloat() }.eatTouches().glassSheet(RoundedCornerShape(30.dp)).padding(horizontal = 7.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     if (takenOver) {
                         Circle(Icons.AutoMirrored.Filled.ArrowBack, tr(S.app_back), cs.secondaryContainer, cs.onSurface) { vscreenUserInput(session) { Teach.key("back"); VScreenShell.key(it, "back") } }
                         Circle(Icons.Filled.Keyboard, tr(S.fullscreen_activity_type), if (typing) cs.primary else cs.secondaryContainer, if (typing) cs.onPrimary else cs.onSurface) { typing = !typing }
@@ -695,22 +695,22 @@ class FullscreenActivity : PageActivity() {
 @Composable
 private fun Circle(icon: ImageVector, desc: String, bg: Color, tint: Color = Color.White, borderColor: Color = Color.Transparent, onClick: () -> Unit) {
     Box(
-        Modifier.size(40.dp).clip(CircleShape).background(bg)
+        Modifier.size(37.dp).clip(CircleShape).background(bg)
             .then(if (borderColor != Color.Transparent) Modifier.border(1.dp, borderColor, CircleShape) else Modifier)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, desc, tint = tint, modifier = Modifier.size(20.dp))
+        Icon(icon, desc, tint = tint, modifier = Modifier.size(19.dp))
     }
 }
 
 @Composable
 private fun Pill(label: String, icon: ImageVector, bg: Color, fg: Color, onClick: () -> Unit) {
-    Row(Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(bg).clickable(onClick = onClick).padding(horizontal = 12.dp),
+    Row(Modifier.height(37.dp).clip(RoundedCornerShape(19.dp)).background(bg).clickable(onClick = onClick).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = fg, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(label, color = fg, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
