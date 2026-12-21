@@ -345,34 +345,24 @@ internal fun LessonsList(tick: Int) {
     val scope = rememberCoroutineScope()
     var loaded by remember { mutableStateOf(false) }
     var kept by remember { mutableStateOf<List<VScreenMap.Kept>>(emptyList()) }
-    var queries by remember { mutableStateOf<List<com.kilon.agentvscreen.cmd.LocalQuery>>(emptyList()) }
-    var setAside by remember { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var picking by rememberSaveable { mutableStateOf(false) }
     var picked by remember { mutableStateOf(setOf<String>()) }
     var askDeleteBatch by remember { mutableStateOf<List<Pair<String, VScreenMap.Segment>>?>(null) }
     var noteDetail by remember { mutableStateOf<Pair<String, VScreenMap.Note>?>(null) }
     var segDetail by remember { mutableStateOf<Pair<String, VScreenMap.Segment>?>(null) }
-    var queryDetail by remember { mutableStateOf<com.kilon.agentvscreen.cmd.LocalQuery?>(null) }
 
     LaunchedEffect(tick) {
         com.kilon.agentvscreen.core.VScreenMap.revision.collect {
             withContext(Dispatchers.IO) {
-                val nextKept = VScreenMap.allKept()
-                val nextQueries = runCatching { com.kilon.agentvscreen.cmd.LocalQueries.list(ctx) }.getOrDefault(emptyList())
-                val nextAside = if (com.kilon.agentvscreen.cmd.LocalQueries.setAside > 0) {
-                    com.kilon.agentvscreen.cmd.LocalQueries.setAside.also { com.kilon.agentvscreen.cmd.LocalQueries.seenSetAside() }
-                } else setAside
-                kept = nextKept
-                queries = nextQueries
-                setAside = nextAside
+                kept = VScreenMap.allKept()
                 loaded = true
             }
         }
     }
 
     if (!loaded) return
-    if (kept.isEmpty() && queries.isEmpty() && setAside == 0) {
+    if (kept.isEmpty()) {
         EmptyState(
             androidx.compose.material.icons.Icons.Outlined.School,
             tr(S.automation_no_routines_yet),
@@ -385,14 +375,11 @@ internal fun LessonsList(tick: Int) {
         kept.flatMap { k -> k.segments.map { k.pkg to it } }.sortedByDescending { it.second.at }
     }
     val keptOf = remember(kept) { kept.associateBy { it.pkg } }
-    val queriesByPkg = remember(queries) { queries.groupBy { it.pkg } }
-    val allPkgs = remember(kept, queries) {
-        (kept.map { it.pkg } + queries.map { it.pkg }).distinct().sortedWith(
+    val allPkgs = remember(kept) {
+        kept.map { it.pkg }.distinct().sortedWith(
             compareByDescending<String> { pkg ->
                 val k = keptOf[pkg]
                 maxOf(k?.segments?.maxOfOrNull { it.at } ?: 0L, k?.notes?.maxOfOrNull { it.at } ?: 0L)
-            }.thenByDescending { pkg ->
-                queriesByPkg[pkg]?.maxOfOrNull { it.serial } ?: 0L
             },
         )
     }
@@ -412,7 +399,6 @@ internal fun LessonsList(tick: Int) {
         picking = picking,
         onTogglePick = { picking = !picking; picked = emptySet() },
     )
-    if (setAside > 0) Note(tr(S.local_query_set_aside, setAside), color = Palette.stopped)
 
     if (picking) {
         val shownSegs = if (q.isEmpty()) allSegs else allSegs.filter { (p, s) -> lessonMatches(q, s.name, labels[p] ?: p, p, s.steps) }
@@ -457,30 +443,19 @@ internal fun LessonsList(tick: Int) {
             }
         }
     } else if (q.isEmpty()) {
-        // Saved on-device queries stay one tap away at top level while per-app routines/notes drill into Route.AppRoutines.
-        if (queries.isNotEmpty()) {
-            SectionLabel(tr(S.local_query_title))
-            top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                FoldedRows(queries, keep = 3) { item ->
-                    CompactQueryRow(item, showApp = labels[item.pkg] ?: item.pkg) { queryDetail = item }
-                }
-            }
-        }
         // Browsing mode: compact per-app directory card (tap app -> Route.AppRoutines).
         if (allPkgs.isNotEmpty()) {
-            if (queries.isNotEmpty()) SectionLabel(tr(S.records_routines))
             top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                 FoldedRows(allPkgs, keep = 8) { pkg ->
                     androidx.compose.runtime.key(pkg) {
                         val k = keptOf[pkg]
-                        val appQueries = queriesByPkg[pkg].orEmpty()
                         val label = labels[pkg] ?: pkg
                         val icon = catalogIcon(pkg)
                         val summary = appKeptSummary(
-                            queries = appQueries.size,
                             routines = k?.segments?.size ?: 0,
                             notes = k?.notes?.size ?: 0,
                             habits = visibleHabitItems(pkg, k?.habits.orEmpty()).size,
+                            icons = k?.icons?.size ?: 0,
                         )
                         Row(
                             Modifier.fillMaxWidth().clickable { nav.go(Route.AppRoutines(pkg)) }
@@ -506,14 +481,7 @@ internal fun LessonsList(tick: Int) {
             }
         }
     } else {
-        // Search mode: compact single-card hits across queries, routines, and notes; tapping opens a bottom sheet.
-        val hitQueries = queries.filter { item ->
-            lessonMatches(
-                q, item.name, labels[item.pkg] ?: item.pkg, item.pkg,
-                item.current.outputs.joinToString(" ") { it.label },
-                item.current.taps.joinToString(" ") { it.target + " " + it.marker },
-            )
-        }
+        // Search mode: compact single-card hits across routines and notes; tapping opens a bottom sheet.
         val hitSegs = kept.flatMap { k ->
             k.segments.filter { s -> lessonMatches(q, s.name, labels[k.pkg] ?: k.pkg, k.pkg, s.steps) }.map { k.pkg to it }
         }.sortedByDescending { it.second.at }
@@ -521,17 +489,9 @@ internal fun LessonsList(tick: Int) {
             k.notes.filter { n -> lessonMatches(q, n.text, labels[k.pkg] ?: k.pkg, k.pkg) }.map { k.pkg to it }
         }.sortedByDescending { it.second.at }
 
-        if (hitQueries.isEmpty() && hitSegs.isEmpty() && hitNotes.isEmpty()) {
+        if (hitSegs.isEmpty() && hitNotes.isEmpty()) {
             Note(tr(S.automation_no_routines_match, q))
         } else {
-            if (hitQueries.isNotEmpty()) {
-                SectionLabel(tr(S.local_query_title))
-                top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    FoldedRows(hitQueries, keep = 5) { item ->
-                        CompactQueryRow(item, showApp = labels[item.pkg] ?: item.pkg) { queryDetail = item }
-                    }
-                }
-            }
             if (hitSegs.isNotEmpty()) {
                 SectionLabel(tr(S.automation_app_routines))
                 top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
@@ -551,7 +511,6 @@ internal fun LessonsList(tick: Int) {
         }
     }
 
-    QueryDetailSheet(queryDetail, onDismiss = { queryDetail = null }, onChanged = { app.bump() })
     RoutineDetailSheet(segDetail, onDismiss = { segDetail = null }, onChanged = { app.bump() })
     NoteDetailSheet(noteDetail, onDismiss = { noteDetail = null }, onChanged = { app.bump() })
 
@@ -596,7 +555,6 @@ fun AppRoutinesPage(pkg: String) {
     val scope = rememberCoroutineScope()
     var loaded by remember(pkg) { mutableStateOf(false) }
     var kept by remember(pkg) { mutableStateOf<VScreenMap.Kept?>(null) }
-    var queries by remember(pkg) { mutableStateOf<List<com.kilon.agentvscreen.cmd.LocalQuery>>(emptyList()) }
     var query by rememberSaveable(pkg) { mutableStateOf("") }
     var picking by rememberSaveable(pkg) { mutableStateOf(false) }
     var picked by remember(pkg) { mutableStateOf(setOf<String>()) }
@@ -604,7 +562,7 @@ fun AppRoutinesPage(pkg: String) {
     var segDetail by remember { mutableStateOf<Pair<String, VScreenMap.Segment>?>(null) }
     var noteDetail by remember { mutableStateOf<Pair<String, VScreenMap.Note>?>(null) }
     var habitDetail by remember { mutableStateOf<HabitItem?>(null) }
-    var queryDetail by remember { mutableStateOf<com.kilon.agentvscreen.cmd.LocalQuery?>(null) }
+    var deleteIconTarget by remember { mutableStateOf<VScreenMap.IconMark?>(null) }
 
     val appLabel by produceState(pkg, pkg) {
         value = withContext(Dispatchers.IO) {
@@ -615,10 +573,7 @@ fun AppRoutinesPage(pkg: String) {
     LaunchedEffect(pkg, app.tick) {
         com.kilon.agentvscreen.core.VScreenMap.revision.collect {
             withContext(Dispatchers.IO) {
-                val nextKept = VScreenMap.keptOf(pkg)
-                val nextQueries = runCatching { com.kilon.agentvscreen.cmd.LocalQueries.list(ctx).filter { it.pkg == pkg } }.getOrDefault(emptyList())
-                kept = nextKept
-                queries = nextQueries
+                kept = VScreenMap.keptOf(pkg)
                 loaded = true
             }
         }
@@ -626,25 +581,20 @@ fun AppRoutinesPage(pkg: String) {
 
     val segments = kept?.segments.orEmpty()
     val notes = kept?.notes.orEmpty()
+    val icons = kept?.icons.orEmpty()
     val habitItems = visibleHabitItems(pkg, kept?.habits.orEmpty())
-    val summary = if (loaded) appKeptSummary(queries.size, segments.size, notes.size, habitItems.size) else ""
+    val summary = if (loaded) appKeptSummary(segments.size, notes.size, habitItems.size, icons.size) else ""
 
     val q = query.trim()
-    val shownQueries = if (q.isEmpty()) queries else queries.filter { item ->
-        lessonMatches(
-            q, item.name, appLabel, pkg,
-            item.current.outputs.joinToString(" ") { it.label },
-            item.current.taps.joinToString(" ") { it.target + " " + it.marker },
-        )
-    }
     val shownSegs = if (q.isEmpty()) segments else segments.filter { s -> lessonMatches(q, s.name, appLabel, pkg, s.steps) }
     val shownNotes = if (q.isEmpty()) notes else notes.filter { n -> lessonMatches(q, n.text, appLabel, pkg) }
+    val shownIcons = if (q.isEmpty()) icons else icons.filter { ic -> lessonMatches(q, ic.name, ic.note, appLabel, pkg) }
     val shownHabits = if (q.isEmpty()) habitItems else habitItems.filter { h -> lessonMatches(q, h.fullText, appLabel, pkg) }
 
     MiuixPage(title = appLabel, subtitle = summary, marqueeTitle = true) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!loaded) return@Column
-            if (queries.isEmpty() && segments.isEmpty() && notes.isEmpty() && habitItems.isEmpty()) {
+            if (segments.isEmpty() && notes.isEmpty() && icons.isEmpty() && habitItems.isEmpty()) {
                 EmptyState(
                     androidx.compose.material.icons.Icons.Outlined.School,
                     tr(S.automation_no_routines_yet),
@@ -684,18 +634,9 @@ fun AppRoutinesPage(pkg: String) {
             }
 
             val noVisible = if (picking) shownSegs.isEmpty()
-            else shownQueries.isEmpty() && shownSegs.isEmpty() && shownNotes.isEmpty() && shownHabits.isEmpty()
+            else shownSegs.isEmpty() && shownNotes.isEmpty() && shownIcons.isEmpty() && shownHabits.isEmpty()
             if (noVisible) {
                 Note(tr(S.automation_no_routines_match, q))
-            }
-
-            if (!picking && shownQueries.isNotEmpty()) {
-                SectionLabel(tr(S.local_query_title))
-                top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    shownQueries.forEach { item ->
-                        CompactQueryRow(item) { queryDetail = item }
-                    }
-                }
             }
 
             if (shownSegs.isNotEmpty()) {
@@ -726,6 +667,39 @@ fun AppRoutinesPage(pkg: String) {
                 }
             }
 
+            if (!picking && shownIcons.isNotEmpty()) {
+                SectionLabel(tr(S.automation_app_icons))
+                top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    shownIcons.forEach { ic ->
+                        val thumb by produceState<ImageBitmap?>(null, pkg, ic.name, ic.at) {
+                            value = withContext(Dispatchers.IO) { VScreenMap.iconBitmap(pkg, ic.name)?.asImageBitmap() }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(MiuixTheme.colorScheme.secondaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val bmp = thumb
+                                if (bmp != null) androidx.compose.foundation.Image(bmp, ic.name, Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("icon:${ic.name}", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (ic.note.isNotBlank()) {
+                                    Text(ic.note, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            LinkButton(compact = true, onClick = { deleteIconTarget = ic }) {
+                                Text(tr(S.automation_delete), fontSize = 12.5.sp, color = Palette.stopped)
+                            }
+                        }
+                    }
+                }
+            }
+
             if (!picking && shownHabits.isNotEmpty()) {
                 SectionLabel(tr(S.automation_app_habits))
                 top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth(), insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
@@ -747,10 +721,27 @@ fun AppRoutinesPage(pkg: String) {
         }
     }
 
-    QueryDetailSheet(queryDetail, onDismiss = { queryDetail = null }, onChanged = { app.bump() })
     RoutineDetailSheet(segDetail, onDismiss = { segDetail = null }, onChanged = { app.bump() })
     NoteDetailSheet(noteDetail, onDismiss = { noteDetail = null }, onChanged = { app.bump() })
     HabitDetailSheet(habitDetail, onDismiss = { habitDetail = null }, onChanged = { app.bump() })
+
+    deleteIconTarget?.let { ic ->
+        GlassDialog(
+            onDismissRequest = { deleteIconTarget = null },
+            title = { DialogTitle(tr(S.automation_delete_icon, ic.name)) },
+            text = { Text(ic.note.ifBlank { "icon:${ic.name}" }, fontSize = 13.5.sp) },
+            confirmButton = {
+                LinkButton(onClick = {
+                    deleteIconTarget = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { VScreenMap.deleteIcon(pkg, ic.name) }
+                        app.bump()
+                    }
+                }) { Text(tr(S.automation_delete), color = Palette.stopped) }
+            },
+            dismissButton = { LinkButton(onClick = { deleteIconTarget = null }) { Text(tr(S.app_picker_cancel)) } },
+        )
+    }
 
     askDeleteBatch?.let { list ->
         val one = list.singleOrNull()?.second
@@ -781,9 +772,9 @@ fun AppRoutinesPage(pkg: String) {
     }
 }
 
-private fun appKeptSummary(queries: Int, routines: Int, notes: Int, habits: Int): String = listOfNotNull(
-    queries.takeIf { it > 0 }?.let { tr(S.automation_count_queries, it) },
+private fun appKeptSummary(routines: Int, notes: Int, habits: Int, icons: Int = 0): String = listOfNotNull(
     routines.takeIf { it > 0 }?.let { tr(S.automation_count_routines, it) },
+    icons.takeIf { it > 0 }?.let { tr(S.automation_count_icons, it) },
     notes.takeIf { it > 0 }?.let { tr(S.automation_count_notes, it) },
     habits.takeIf { it > 0 }?.let { tr(S.automation_count_habits, it) },
 ).joinToString(" · ")
@@ -945,30 +936,6 @@ private fun CompactRoutineRow(
             Spacer(Modifier.width(8.dp))
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
         }
-    }
-}
-
-@Composable
-private fun CompactQueryRow(
-    item: com.kilon.agentvscreen.cmd.LocalQuery,
-    showApp: String? = null,
-    onClick: () -> Unit,
-) {
-    val cur = item.current
-    val outputs = remember(cur) { cur.outputs.joinToString(tr(S.automation_list_sep)) { it.label } }
-    val sub = remember(showApp, cur.number, outputs) {
-        listOfNotNull(showApp, tr(S.local_query_version, cur.number), outputs.takeIf { it.isNotEmpty() }).joinToString(" · ")
-    }
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(item.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.width(8.dp))
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -1180,186 +1147,6 @@ private fun RoutineDetailSheet(
                         withContext(Dispatchers.IO) { VScreenMap.deleteSegment(pkg, seg.name) }
                         onDismiss()
                         onChanged()
-                    }
-                }) { Text(tr(S.automation_delete), color = Palette.stopped) }
-            },
-            dismissButton = { LinkButton(onClick = { askDelete = false }) { Text(tr(S.app_picker_cancel)) } },
-        )
-    }
-}
-
-@Composable
-private fun QueryDetailSheet(
-    target: com.kilon.agentvscreen.cmd.LocalQuery?,
-    onDismiss: () -> Unit,
-    onChanged: () -> Unit,
-) {
-    val ctx = LocalContext.current
-    val host = LocalHost.current
-    val scope = rememberCoroutineScope()
-    var askDelete by remember(target) { mutableStateOf(false) }
-    var askRestore by remember(target) { mutableStateOf(false) }
-    var busyId by remember { mutableStateOf<String?>(null) }
-    var facts by remember(target) { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
-    val activeTargetId by androidx.compose.runtime.rememberUpdatedState(target?.id)
-
-    LaunchedEffect(target) {
-        facts = target?.let { q ->
-            withContext(Dispatchers.IO) {
-                (com.kilon.agentvscreen.cmd.LocalQueries.signer(ctx, q.pkg) != q.signer) to
-                    com.kilon.agentvscreen.cmd.LocalQueries.appUpdated(ctx, q)
-            }
-        }
-    }
-
-    top.yukonga.miuix.kmp.overlay.OverlayBottomSheet(
-        show = target != null,
-        title = target?.name ?: "",
-        onDismissRequest = onDismiss,
-    ) {
-        val q = target ?: return@OverlayBottomSheet
-        val cur = q.current
-        val appName = remember(q.pkg) { com.kilon.agentvscreen.core.VScreenOwnership.label(ctx, q.pkg) }
-        val outputs = remember(cur) { cur.outputs.joinToString(tr(S.automation_list_sep)) { it.label } }
-        val signerChanged = facts?.first == true
-        val appUpdated = facts?.second == true
-        val busy = busyId != null
-
-        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                "$appName · ${tr(S.local_query_version, cur.number)} · $outputs",
-                fontSize = 12.5.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            if (signerChanged) Note(tr(S.local_query_signer_changed), color = Palette.stopped)
-            else if (appUpdated) Note(tr(S.local_query_app_updated), color = Palette.asking)
-            if (cur.taps.isEmpty()) {
-                Note(tr(S.local_query_current_page))
-            } else {
-                Column(
-                    Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 320.dp)
-                        .clip(RoundedCornerShape(16.dp)).background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                        .verticalScroll(rememberScrollState()).padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    cur.taps.forEachIndexed { i, step ->
-                        Row(verticalAlignment = Alignment.Top) {
-                            Box(Modifier.size(22.dp).clip(CircleShape).background(MiuixTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                                Text("${i + 1}", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                tr(S.local_query_step_tap, step.target) + " · " + step.marker,
-                                fontSize = 13.sp,
-                                lineHeight = 19.sp,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (!signerChanged) {
-                    PrimaryButton(
-                        enabled = !busy && facts != null,
-                        compact = true,
-                        onClick = {
-                            val reqId = q.id
-                            busyId = reqId
-                            scope.launch {
-                                val res = openQueryScreen(ctx, q.pkg, q.id)
-                                if (busyId == reqId) busyId = null
-                                res.onSuccess { if (activeTargetId == reqId) onDismiss() }
-                                    .onFailure { host.say(it.message ?: tr(S.fullscreen_activity_failed)) }
-                            }
-                        },
-                    ) {
-                        Text(tr(S.local_query_open_on_screen), fontSize = 13.sp, color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                if (facts != null && !signerChanged && q.revisions.size > 1) {
-                    SoftButton(enabled = !busy, compact = true, onClick = { askRestore = true }) { Text(tr(S.local_query_restore), fontSize = 13.sp) }
-                }
-                LinkButton(enabled = !busy, compact = true, onClick = { askDelete = true }) { Text(tr(S.automation_delete), fontSize = 13.sp, color = Palette.stopped) }
-            }
-        }
-    }
-
-    if (askRestore && target != null) {
-        val q = target
-        val others = q.revisions.filter { it.number != q.active }.reversed()
-        GlassDialog(
-            onDismissRequest = { askRestore = false },
-            title = { DialogTitle(tr(S.local_query_restore)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    others.forEach { rev ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
-                                .clickable {
-                                    askRestore = false
-                                    val reqId = q.id
-                                    busyId = reqId
-                                    scope.launch {
-                                        val res = withContext(Dispatchers.IO) { runCatching { com.kilon.agentvscreen.cmd.LocalQueries.activate(ctx, q, rev.number) } }
-                                        if (busyId == reqId) busyId = null
-                                        res.onSuccess {
-                                            host.say(tr(S.local_query_repaired, rev.number))
-                                            if (activeTargetId == reqId) onDismiss()
-                                            onChanged()
-                                        }.onFailure { host.say(querySaveProblem(it as? Exception ?: RuntimeException(it))) }
-                                    }
-                                }.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(tr(S.local_query_version, rev.number), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                rev.taps.forEachIndexed { i, step ->
-                                    Text(
-                                        tr(S.local_query_step, i + 1, step.target) + " · " + step.marker,
-                                        fontSize = 12.sp,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    )
-                                }
-                            }
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                null,
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = { LinkButton(onClick = { askRestore = false }) { Text(tr(S.app_picker_cancel)) } },
-        )
-    }
-
-    if (askDelete && target != null) {
-        val q = target
-        GlassDialog(
-            onDismissRequest = { askDelete = false },
-            title = { DialogTitle(tr(S.automation_delete_query, q.name)) },
-            text = { Text(tr(S.local_query_delete_confirm, q.name), fontSize = 14.sp, lineHeight = 20.sp) },
-            confirmButton = {
-                LinkButton(onClick = {
-                    askDelete = false
-                    val reqId = q.id
-                    busyId = reqId
-                    scope.launch {
-                        val res = withContext(Dispatchers.IO) { runCatching { com.kilon.agentvscreen.cmd.LocalQueries.delete(ctx, q) } }
-                        if (busyId == reqId) busyId = null
-                        res.onSuccess {
-                            if (activeTargetId == reqId) onDismiss()
-                            onChanged()
-                        }.onFailure { host.say(querySaveProblem(it as? Exception ?: RuntimeException(it))) }
                     }
                 }) { Text(tr(S.automation_delete), color = Palette.stopped) }
             },

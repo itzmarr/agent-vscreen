@@ -90,7 +90,7 @@ import java.util.Locale
  * log moved to Settings › 关于与诊断.
  */
 
-private enum class Filter { ALL, TASKS, ASKS, PLANS, LESSONS }
+private enum class Filter { ALL, TASKS, ASKS, LESSONS, PLANS }
 
 private sealed class Line(val at: Long) {
     data class T(val t: TaskLog.Card) : Line(t.start)
@@ -189,7 +189,7 @@ fun RecordsTab(bottom: Dp) {
         item(key = "chips") {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Edge.text, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Filter.ALL to tr(S.records_all), Filter.TASKS to tr(S.records_tasks), Filter.ASKS to tr(S.records_questions),
-                    Filter.PLANS to tr(S.records_schedules_and_watches), Filter.LESSONS to tr(S.records_routines)).forEach { (f, label) ->
+                    Filter.LESSONS to tr(S.records_routines), Filter.PLANS to tr(S.records_schedules_and_watches)).forEach { (f, label) ->
                     FilterChip(label, filter == f) { filter = f }
                 }
             }

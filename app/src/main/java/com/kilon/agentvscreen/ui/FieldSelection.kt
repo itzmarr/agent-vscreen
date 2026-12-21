@@ -26,8 +26,8 @@ import androidx.compose.ui.unit.dp
 import com.kilon.agentvscreen.S
 import com.kilon.agentvscreen.cmd.El
 import com.kilon.agentvscreen.cmd.FieldCapture
+import com.kilon.agentvscreen.cmd.FieldLayout
 import com.kilon.agentvscreen.cmd.FieldMatch
-import com.kilon.agentvscreen.cmd.QueryRefusal
 import com.kilon.agentvscreen.cmd.VScreenOffloadHandler
 import com.kilon.agentvscreen.cmd.captureField
 import com.kilon.agentvscreen.core.BackgroundOperation.ActionError
@@ -43,6 +43,12 @@ internal fun fieldBounds(start: Offset, end: Offset, w: Int, h: Int, frameW: Int
     fun y(point: Offset) = (point.y * frameH / h).toInt().coerceIn(0, frameH - 1)
     return Rect(minOf(x(start), x(end)), minOf(y(start), y(end)),
         maxOf(x(start), x(end)) + 1, maxOf(y(start), y(end)) + 1)
+}
+
+private fun anchorCellsOf(result: FieldMatch): List<El> = buildList {
+    add(result.value)
+    if (result.rule.layout != FieldLayout.REGION && result.label != result.value && !result.label.box.isEmpty) add(result.label)
+    if (!result.page.box.isEmpty && result.page != result.value && result.page != result.label) add(result.page)
 }
 
 /** All mutations, including acceptance of a completed read, run on the UI thread. */
@@ -63,7 +69,7 @@ internal class FieldMarkState {
     var problem by mutableStateOf<String?>(null)
     var finding by mutableStateOf(false)
         private set
-    /** False by default: 1-tap smart inference auto-fills label & page title; true lets the user hand-pick all 3. */
+    /** False by default: 1-tap smart inference handles key-value, bottom titles, and standalone numeric displays. */
     var manualMode by mutableStateOf(false)
         private set
 
@@ -134,7 +140,7 @@ internal class FieldMarkState {
         capture = fresh
         val earlier = read.earlier ?: return
         if (result == null) return
-        picked = listOf(result.value, result.label, result.page)
+        picked = anchorCellsOf(result)
         match = result
         if (!result.confirms(earlier)) problem = tr(S.field_new_value)
         else if (read.send) confirm(result)
@@ -144,7 +150,7 @@ internal class FieldMarkState {
         if (!current(read)) return
         clearPicks()
         capture = null
-        problem = (error as? ActionError)?.message ?: (error as? QueryRefusal)?.message ?: tr(S.field_unavailable)
+        problem = (error as? ActionError)?.message ?: tr(S.field_unavailable)
     }
 
     fun onBounds(bounds: Rect) {
@@ -153,11 +159,12 @@ internal class FieldMarkState {
         invalidate()
         try {
             val cell = image.page.pick(bounds)
+            val userBox = bounds.takeIf { it.width() > 1 || it.height() > 1 }
             if (!manualMode) {
                 if (picked.isEmpty() || match != null) {
-                    when (val smart = image.page.smartSelect(cell)) {
+                    when (val smart = image.page.smartSelect(cell, userBox)) {
                         is com.kilon.agentvscreen.cmd.FieldPage.SmartPick.Matched -> {
-                            picked = listOf(smart.match.value, smart.match.label, smart.match.page)
+                            picked = anchorCellsOf(smart.match)
                             match = smart.match
                         }
                         is com.kilon.agentvscreen.cmd.FieldPage.SmartPick.NeedPage -> {
@@ -176,7 +183,7 @@ internal class FieldMarkState {
                         image.page.validateStep2(picked[0], cell)
                         val auto = image.page.autoCompletePage(picked[0], cell)
                         if (auto != null) {
-                            picked = listOf(auto.value, auto.label, auto.page)
+                            picked = anchorCellsOf(auto)
                             match = auto
                         } else {
                             picked = listOf(picked[0], cell)
@@ -184,15 +191,21 @@ internal class FieldMarkState {
                         return
                     }
                     2 -> {
-                        match = image.page.validateAndSelect(picked[0], picked[1], cell)
-                        picked = picked + cell
+                        val m = image.page.validateAndSelect(picked[0], picked[1], cell)
+                        match = m
+                        picked = anchorCellsOf(m)
                         return
                     }
                 }
             }
             when (picked.size) {
                 1 -> image.page.validateStep2(picked[0], cell)
-                2 -> match = image.page.validateAndSelect(picked[0], picked[1], cell)
+                2 -> {
+                    val m = image.page.validateAndSelect(picked[0], picked[1], cell)
+                    match = m
+                    picked = anchorCellsOf(m)
+                    return
+                }
             }
             picked = picked + cell
         } catch (e: ActionError) { problem = e.message }
@@ -200,6 +213,15 @@ internal class FieldMarkState {
 
     fun hint(): String = when {
         finding -> tr(S.screen_request_bring_the_target_into_view)
+        match != null -> {
+            val m = match!!
+            when {
+                m.rule.layout == FieldLayout.REGION && m.page.text.isNotBlank() ->
+                    tr(S.field_preview, m.page.text, m.rule.label)
+                m.page.text.isNotBlank() -> tr(S.field_preview, m.page.text, m.label.text)
+                else -> m.rule.label
+            }
+        }
         !manualMode && picked.isEmpty() -> tr(S.field_tap_smart)
         picked.isEmpty() -> tr(S.field_value)
         picked.size == 1 -> tr(S.field_label, picked[0].text)
@@ -210,18 +232,16 @@ internal class FieldMarkState {
 
 @Composable
 internal fun FieldSelectionRead(state: FieldMarkState, session: String, generation: Long,
-                                onlyActivity: String? = null, captureReady: Boolean = true, confirm: (FieldMatch) -> Unit) {
+                                captureReady: Boolean = true, confirm: (FieldMatch) -> Unit) {
     val ctx = LocalContext.current.applicationContext
     val handler = remember(ctx) { VScreenOffloadHandler(ctx) }
     val callback by rememberUpdatedState(confirm)
     val read = state.pending
-    LaunchedEffect(state, read, session, generation, onlyActivity, captureReady) {
+    LaunchedEffect(state, read, session, generation, captureReady) {
         if (read == null || !captureReady) return@LaunchedEffect
         val observed = try {
             withContext(Dispatchers.IO) {
-                val fresh = handler.captureField(session, generation, onlyActivity?.substringBefore('/'))
-                if (onlyActivity != null && onlyActivity != fresh.page.activity)
-                    throw ActionError("NOT_AT_START", tr(S.local_query_wrong_page))
+                val fresh = handler.captureField(session, generation)
                 val current = read.earlier?.let { fresh.page.resolve(it.rule) }
                 if (current != null) fresh.verify(session, current)
                 fresh to current
@@ -253,9 +273,6 @@ internal fun FieldSelectionFrame(state: FieldMarkState, modifier: Modifier) {
             try {
                 while (true) {
                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    // Compose UI 1.12 turns Android ACTION_CANCEL (including obscured-touch cancellation) into a
-                    // pre-consumed pressed=false change; check isConsumed BEFORE calling consume() so cancelled
-                    // gestures never select a field cell.
                     val cancelled = !change.pressed && change.isConsumed
                     val end = change.position
                     val tap = (end - start).getDistance() < viewConfiguration.touchSlop
@@ -280,7 +297,7 @@ internal fun FieldSelectionFrame(state: FieldMarkState, modifier: Modifier) {
                 drawRect(color.copy(alpha = 0.20f), origin, extent)
                 drawRect(color, origin, extent, style = Stroke(2.5.dp.toPx()))
             }
-            state.picked.forEachIndexed { i, cell -> mark(cell.box, fieldInk[i]) }
+            state.picked.forEachIndexed { i, cell -> mark(cell.box, fieldInk[i.coerceAtMost(2)]) }
             drag?.let { mark(it, fieldInk[state.picked.size.coerceAtMost(2)]) }
         }
     }

@@ -79,170 +79,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * and the advanced options in a sheet. No toasts: feedback goes through the snackbar (host.say).
  */
 
-/** Native Miuix management of exposed numeric queries and privacy-safe history for a private-query pairing. */
-@Composable
-private fun PrivatePairingSection(token: Tokens.Token) {
-    val ctx = LocalContext.current
-    val actx = ctx.applicationContext
-    val host = LocalHost.current
-    val nav = LocalNav.current
-    val publicEnabled by com.kilon.agentvscreen.host.PublicAccess.enabledFlow.collectAsState()
-    var queries by remember { mutableStateOf<List<com.kilon.agentvscreen.cmd.LocalQuery>>(emptyList()) }
-    var broker by remember { mutableStateOf<com.kilon.agentvscreen.api.PrivateQueryBroker?>(null) }
-    var state by remember { mutableStateOf<com.kilon.agentvscreen.api.PrivatePhoneState?>(null) }
-    var grantOpen by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    LaunchedEffect(actx) {
-        withContext(Dispatchers.IO) {
-            queries = runCatching { com.kilon.agentvscreen.cmd.LocalQueries.list(actx) }.getOrDefault(emptyList())
-            broker = runCatching { com.kilon.agentvscreen.api.PrivateQueries.broker(actx) }.getOrNull()
-        }
-    }
-    suspend fun refresh() {
-        val b = broker ?: return
-        state = withContext(Dispatchers.IO) { runCatching { b.phone() }.getOrNull() }
-    }
-    ObservePrivateQueries(broker) { refresh() }
-
-    val eligible = remember(queries) { queries.filter { q -> q.current.outputs.any { it.numeric } } }
-    val endpoints = remember(state, token.id) { state?.endpoints.orEmpty().filter { it.peer.token == token.id } }
-    val records = remember(state, token.id) { state?.records.orEmpty().filter { it.peer == token.id } }
-
-    Group(tr(S.private_phone_title)) {
-        if (!publicEnabled) {
-            ArrowPreference(
-                title = tr(S.private_phone_public_off_title),
-                summary = tr(S.private_phone_public_off),
-                onClick = { nav.go(Route.PublicAccess) },
-            )
-        } else if (eligible.isEmpty()) {
-            BasicComponent(title = tr(S.private_phone_no_numeric_title), summary = tr(S.private_phone_numeric_only))
-        } else {
-            endpoints.forEach { ep ->
-                val q = queries.firstOrNull { it.id == ep.query }
-                val field = q?.current?.outputs?.getOrNull(ep.output)
-                val appName = q?.let { com.kilon.agentvscreen.core.VScreenOwnership.label(ctx, it.pkg) }
-                BasicComponent(
-                    title = q?.name ?: tr(S.settings_unknown),
-                    summary = listOfNotNull(field?.label, appName).joinToString(" · "),
-                    endActions = {
-                        LinkButton(onClick = {
-                            scope.launch {
-                                val ok = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        checkNotNull(broker).revoke(ep.id)
-                                        com.kilon.agentvscreen.host.Audit.security("private_query_revoke", "${token.name} ${q?.name.orEmpty()}")
-                                    }.isSuccess
-                                }
-                                host.say(tr(if (ok) S.connect_revoked else S.private_phone_revoke_failed))
-                                refresh()
-                            }
-                        }) { Text(tr(S.connect_revoke), color = Palette.stopped) }
-                    },
-                )
-            }
-            ArrowPreference(
-                title = tr(S.private_phone_grant),
-                summary = tr(S.private_phone_intro),
-                onClick = { grantOpen = true },
-            )
-        }
-    }
-
-    if (records.isNotEmpty()) {
-        Group(tr(S.private_phone_history)) {
-            FoldedRows(records, keep = 4) { record ->
-                val name = queries.firstOrNull { it.id == record.query }?.name ?: tr(S.private_phone_deleted_query)
-                BasicComponent(
-                    title = name,
-                    summary = queryWhenText(ctx, record.updatedAt) + " · " + privateRunLabel(record.state),
-                )
-            }
-        }
-        Note(tr(S.private_phone_history_note), modifier = Modifier.padding(horizontal = Edge.text, vertical = 4.dp))
-    }
-
-    if (grantOpen) {
-        var pickedQueryId by remember { mutableStateOf(eligible.firstOrNull()?.id) }
-        val pickedQuery = eligible.firstOrNull { it.id == pickedQueryId }
-        val numericOutputs = pickedQuery?.current?.outputs?.withIndex()?.filter { it.value.numeric }.orEmpty()
-        var pickedOutput by remember(pickedQueryId) { mutableStateOf(numericOutputs.firstOrNull()?.index) }
-        val chosenRule = pickedOutput?.let { pickedQuery?.current?.outputs?.getOrNull(it) }
-        GlassDialog(
-            onDismissRequest = { grantOpen = false },
-            title = { DialogTitle(tr(S.private_phone_grant)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(tr(S.local_query_title), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    eligible.forEach { q ->
-                        val appName = remember(q.pkg) { com.kilon.agentvscreen.core.VScreenOwnership.label(ctx, q.pkg) }
-                        val sel = q.id == pickedQueryId
-                        Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                .background(if (sel) MiuixTheme.colorScheme.primaryContainer else MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
-                                .clickable { pickedQueryId = q.id }.padding(horizontal = 12.dp, vertical = 10.dp),
-                        ) {
-                            Text(q.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                                color = if (sel) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)
-                            Text(appName, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        }
-                    }
-                    if (numericOutputs.size > 1) {
-                        Text(tr(S.local_query_result_option), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        numericOutputs.forEach { (idx, rule) ->
-                            val sel = idx == pickedOutput
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                    .background(if (sel) MiuixTheme.colorScheme.primaryContainer else MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f))
-                                    .clickable { pickedOutput = idx }.padding(horizontal = 12.dp, vertical = 9.dp),
-                            ) {
-                                Text(rule.label + if (rule.unit.isNotEmpty()) " (${rule.unit})" else "", fontSize = 14.sp,
-                                    color = if (sel) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)
-                            }
-                        }
-                    }
-                    if (pickedQuery != null && chosenRule != null) {
-                        Note(tr(S.private_phone_grant_report, pickedQuery.name, chosenRule.label, chosenRule.unit.ifEmpty { "—" }, token.name))
-                    }
-                }
-            },
-            confirmButton = {
-                PrimaryButton(enabled = pickedQuery != null && pickedOutput != null && chosenRule != null && broker != null, onClick = {
-                    val q = pickedQuery ?: return@PrimaryButton
-                    val opt = pickedOutput ?: return@PrimaryButton
-                    val rule = chosenRule ?: return@PrimaryButton
-                    val b = broker ?: return@PrimaryButton
-                    grantOpen = false
-                    val what = tr(S.private_phone_grant_what, q.name, rule.label)
-                    val req = com.kilon.agentvscreen.host.StrongConfirm.createUiMultiRiskRequest(
-                        actx,
-                        listOf(com.kilon.agentvscreen.host.Risk.LEVEL_UP),
-                        token,
-                        what,
-                        tr(S.private_phone_grant_report, q.name, rule.label, rule.unit.ifEmpty { "—" }, token.name),
-                        allowHold = false,
-                        onApprove = {
-                            Thread({
-                                val granted = runCatching {
-                                    val caller = checkNotNull(com.kilon.agentvscreen.api.PublicOAuth.privatePeer(token.id))
-                                    checkNotNull(b.allow(caller, q, opt))
-                                    com.kilon.agentvscreen.host.Audit.security("private_query_allow", "${token.name} ${q.name}")
-                                }.isSuccess
-                                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                    runCatching { host.say(tr(if (granted) S.private_phone_granted else S.private_phone_grant_failed)) }
-                                }
-                            }, "vscreen-private-allow").apply { isDaemon = true }.start()
-                        },
-                    )
-                    StrongConfirmActivity.open(actx, req.id)
-                }) { Text(tr(S.private_phone_grant), color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold) }
-            },
-            dismissButton = { LinkButton(onClick = { grantOpen = false }) { Text(tr(S.app_picker_cancel)) } },
-        )
-    }
-}
-
 /** The address an agent on another device uses; kept through short gaps so what the user copies does not flip back. */
 @Composable
 private fun rememberRemoteBase(mode: Tailnet.Mode): String? {
@@ -375,10 +211,8 @@ fun ConnectPage(tab: Boolean = false, bottom: androidx.compose.ui.unit.Dp = 0.dp
     if (editPort) PortDialog(onDone = { editPort = false; portShown = ApiConfig.port; refreshed++ })
 }
 
-internal fun levelLabel(level: String): String = if (level == com.kilon.agentvscreen.api.Tokens.PRIVATE_QUERIES)
-    tr(S.private_pairing_level) else com.kilon.agentvscreen.api.Policy.levelTitle(level)
-internal fun levelHint(level: String): String = if (level == com.kilon.agentvscreen.api.Tokens.PRIVATE_QUERIES)
-    tr(S.private_pairing_hint) else com.kilon.agentvscreen.api.Policy.levelHint(level)
+internal fun levelLabel(level: String): String = com.kilon.agentvscreen.api.Policy.levelTitle(level)
+internal fun levelHint(level: String): String = com.kilon.agentvscreen.api.Policy.levelHint(level)
 
 /**
  * 2.0.0-beta8 (rainbow 00:52): an agent's table, one row per class of action, three choices per row. Rows changed
@@ -819,14 +653,12 @@ fun AgentPage(id: String) {
     var sure by remember { mutableStateOf(false) }
     var freshCode by remember(id) { mutableStateOf<String?>(null) }
     MiuixPage(com.kilon.agentvscreen.api.Agents.name(id)) {
-        if (token?.privateQueriesOnly != true) {
-            Group { AgentCard(id, l) {} }
-            val k = keptOf(l)
-            InfoCard(if (k == Kept.CAME_BACK) Palette.takeover else if (k == Kept.CONNECTED) Palette.stopped else Palette.standby,
-                when (k) { Kept.CAME_BACK -> tr(S.connect_saved_still_in_use); Kept.SAVED -> tr(S.connect_ability_note_saved); Kept.CONNECTED -> tr(S.connect_save_location_not_confirmed); Kept.NONE -> tr(S.connect_never_connected) },
-                remember(l, id) { keptText(id, l) })
-        }
-        if (token != null && !token.privateQueriesOnly && token.isPending) {
+        Group { AgentCard(id, l) {} }
+        val k = keptOf(l)
+        InfoCard(if (k == Kept.CAME_BACK) Palette.takeover else if (k == Kept.CONNECTED) Palette.stopped else Palette.standby,
+            when (k) { Kept.CAME_BACK -> tr(S.connect_saved_still_in_use); Kept.SAVED -> tr(S.connect_ability_note_saved); Kept.CONNECTED -> tr(S.connect_save_location_not_confirmed); Kept.NONE -> tr(S.connect_never_connected) },
+            remember(l, id) { keptText(id, l) })
+        if (token != null && token.isPending) {
             Group(tr(S.connect_setup_code_not_used_yet)) {
                 BasicComponent(
                     title = tr(S.connect_regenerate_setup_code_10_min),
@@ -856,13 +688,8 @@ fun AgentPage(id: String) {
                 }
             }
         }
-        if (token?.privateQueriesOnly != true) AgentNow(id)
-        if (token?.privateQueriesOnly == true) {
-            Group(tr(S.connect_permission_level)) {
-                BasicComponent(title = tr(S.private_pairing_level), summary = tr(S.private_pairing_hint))
-            }
-            PrivatePairingSection(token)
-        } else if (token != null) {
+        AgentNow(id)
+        if (token != null) {
             val T = com.kilon.agentvscreen.api.Tokens
             val allowed = if (token.publicOnly) T.PUBLIC_LEVELS else T.LEVELS
             /** Apply a new table: narrower or equal at once, anything wider with a fingerprint. */
@@ -941,7 +768,7 @@ fun AgentPage(id: String) {
                 }
             }
         }
-        if (token?.privateQueriesOnly != true) Group(tr(S.connect_name)) {
+        Group(tr(S.connect_name)) {
             AvsField(value = n, onValueChange = { n = it.take(24) }, placeholder = tr(S.connect_name),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
             val can = n.isNotBlank() && n.trim() != com.kilon.agentvscreen.api.Agents.name(id)

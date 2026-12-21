@@ -502,15 +502,7 @@ private fun NeedsGroup() {
     var tick by remember { mutableIntStateOf(0) }
     ObserveUiUpdates(enabled = refused.isNotEmpty(), fallbackMs = 5_000L) { tick++ }
     val queue = remember(refused, s.ownerSessionId, tick) { com.kilon.agentvscreen.host.Needs.waitingNow(owner = s.ownerSessionId) }
-    // Private query requests wait here; tapping opens the app on the background screen directly (no manual detour).
-    val privateBroker by com.kilon.agentvscreen.api.PrivateQueries.current.collectAsState()
-    var privatePending by remember { mutableStateOf<List<com.kilon.agentvscreen.api.PrivatePhoneRun>>(emptyList()) }
-    ObservePrivateQueries(privateBroker) {
-        privatePending = withContext(Dispatchers.IO) { runCatching { privateBroker?.phone()?.pending.orEmpty() }.getOrDefault(emptyList()) }
-    }
-    val privateWaiting = privatePending.size
-    val scope = rememberCoroutineScope()
-    val n = strongPending.size + asks.size + (if (review != null) 1 else 0) + given.size + queue.size + (if (privateWaiting > 0) 1 else 0)
+    val n = strongPending.size + asks.size + (if (review != null) 1 else 0) + given.size + queue.size
     AnimatedVisibility(n > 0, enter = slideInVertically(tween(380)) { -it / 3 } + fadeIn(tween(300)) + expandVertically(tween(380)),
         exit = fadeOut(tween(220)) + shrinkVertically(tween(320))) {
         Column {
@@ -547,20 +539,6 @@ private fun NeedsGroup() {
                     tr(S.overview_open)) {
                     ctx.packageManager.getLaunchIntentForPackage(g.pkg)?.let { MainDisplay.start(ctx, it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
-            }
-            if (privateWaiting > 0) {
-                val first = privatePending.firstOrNull()
-                val appLabel = first?.let { com.kilon.agentvscreen.core.VScreenOwnership.label(ctx, it.item.pkg) }
-                NeedCard(
-                    tr(S.private_query_need_title, privateWaiting),
-                    if (appLabel != null) tr(S.private_query_need_summary, first.item.name, appLabel) else tr(S.private_query_where),
-                    tr(S.overview_review),
-                    {
-                        if (first != null) scope.launch {
-                            openQueryScreen(ctx, first.item.pkg).onFailure { host.say(it.message ?: tr(S.fullscreen_activity_failed)) }
-                        }
-                    },
-                )
             }
             queue.forEach { w ->
                 val who = com.kilon.agentvscreen.api.Agents.nameOfSession(w.session)

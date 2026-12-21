@@ -16,11 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
-import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material3.CircularProgressIndicator
-import com.kilon.agentvscreen.core.Control
-import com.kilon.agentvscreen.core.ManualScreen
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -93,11 +89,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -124,12 +118,6 @@ import kotlin.math.hypot
  * app to my screen" are one tap away.
  */
 class FullscreenActivity : PageActivity() {
-    companion object {
-        /** Open the live query overlay on pending private query requests. */
-        const val EXTRA_PRIVATE_QUERIES = "private_queries"
-        /** Open the live query overlay directly on a specific saved query id. */
-        const val EXTRA_QUERY_ID = "query_id"
-    }
     override val closeWhenHidden = true
     // The floating window shows the same picture: it steps aside while this page is in front.
 
@@ -137,28 +125,14 @@ class FullscreenActivity : PageActivity() {
     private val teachAsk = mutableIntStateOf(-1)
     /** 1.4.0-beta4: opened to answer this question (its card comes first). */
     private val askOpen = mutableIntStateOf(-1)
-    /** Opened from the home page's private query request or a saved query card. */
-    private val privateQueriesOpen = mutableStateOf(false)
-    private val queryIdOpen = mutableStateOf<String?>(null)
     /** 1.4.0-beta11: which pane this page shows (the live screen, or saving a lesson). Switching never starts a page. */
     private val pane = mutableStateOf(Pane.LIVE)
     private fun paneOf(i: android.content.Intent?) = runCatching { Pane.valueOf(i?.getStringExtra(Surface.EXTRA) ?: "") }.getOrNull()
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent); teachAsk.intValue = intent.getIntExtra("teach_ask", -1); askOpen.intValue = intent.getIntExtra("ask", askOpen.intValue)
         setIntent(intent)
-        openQueries(intent)
         paneOf(intent)?.let { pane.value = it; Surface.report(it) }
         sayNow.value = intent.getBooleanExtra(Surface.SAY, false); if (sayNow.value) BriefPlace.ball = false
-    }
-    private fun openQueries(intent: android.content.Intent) {
-        val priv = intent.getBooleanExtra(EXTRA_PRIVATE_QUERIES, false)
-        val qid = if (priv) null else intent.getStringExtra(EXTRA_QUERY_ID)?.takeIf { it.isNotBlank() }
-        privateQueriesOpen.value = priv
-        queryIdOpen.value = qid
-        if (priv || qid != null) {
-            pane.value = Pane.LIVE
-            Surface.report(Pane.LIVE)
-        }
     }
     /** 1.4.0-beta12: opened from the floating window's 说一句: the card opens with its box. */
     private val sayNow = mutableStateOf(false)
@@ -202,7 +176,6 @@ class FullscreenActivity : PageActivity() {
         })
         teachAsk.intValue = intent.getIntExtra("teach_ask", -1)
         askOpen.intValue = intent.getIntExtra("ask", -1)
-        openQueries(intent)
         paneOf(intent)?.let { pane.value = it }
         sayNow.value = intent.getBooleanExtra(Surface.SAY, false); if (sayNow.value) BriefPlace.ball = false
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -245,7 +218,6 @@ class FullscreenActivity : PageActivity() {
                             ReviewPane(
                                 r = l.result,
                                 screenGone = l.screenGone || !screenUp,
-                                protection = protection,
                                 onProtectionDemand = { reviewDemand = it },
                                 onLeave = { back() },
                                 onAgain = {
@@ -313,35 +285,12 @@ class FullscreenActivity : PageActivity() {
             else -> waiting.filter { it.kind != UserAsk.Kind.FIELD || (it.session == session && it.fieldGeneration == s.generation) }
                 .let { mine -> mine.firstOrNull { it.id == focus } ?: mine.firstOrNull() }
         }
-        val queriesNow by privateQueriesOpen
-        val openQueryId by queryIdOpen
-        var localQuery by remember(session, s.generation) { mutableStateOf(false) }
-        var creatingDirectQuery by remember(session, s.generation) { mutableStateOf(false) }
-        var directQueryDemand by remember(session, s.generation) { mutableStateOf(ProtectionDemand.CAPTURE_NEUTRAL) }
-        var createdQueryId by remember(session, s.generation) { mutableStateOf<String?>(null) }
-        var querySheetReload by remember(session, s.generation) { mutableIntStateOf(0) }
-        val querySheetOpen = (localQuery || queriesNow || openQueryId != null) && ManualScreen.isManual(session) && !creatingDirectQuery
-        val fieldAsk = req?.takeIf { it.kind == UserAsk.Kind.FIELD && !recording && prepId == null && !querySheetOpen && !creatingDirectQuery }
+        val fieldAsk = req?.takeIf { it.kind == UserAsk.Kind.FIELD && !recording && prepId == null }
         val fieldMark = remember(session, s.generation, fieldAsk?.id) {
             FieldMarkState().apply { if (fieldAsk != null) reset(fieldAsk.id) }
         }
         val fieldSelecting = fieldAsk != null && !fieldMark.finding
-        var queryCaptureBusy by remember(session, s.generation) { mutableStateOf(false) }
-        var queryBackdrop by remember(session, s.generation) { mutableStateOf<Bitmap?>(null) }
-        LaunchedEffect(querySheetOpen, session, s.generation) {
-            if (querySheetOpen) {
-                queryBackdrop = BackgroundOperation.previewDisplayFor(session)
-                    ?.takeIf { !it.latestAllZero }
-                    ?.latestFrame()
-                    ?.takeIf { !it.isRecycled }
-            } else {
-                queryCaptureBusy = false
-                if (!creatingDirectQuery) queryBackdrop = null
-            }
-        }
         val demand = when {
-            creatingDirectQuery -> directQueryDemand
-            querySheetOpen -> if (queryCaptureBusy) ProtectionDemand.CAPTURE_NEUTRAL else ProtectionDemand.REVIEW_SECURE
             fieldAsk != null -> when {
                 fieldMark.finding -> ProtectionDemand.LIVE_OPEN
                 fieldMark.loading -> ProtectionDemand.CAPTURE_NEUTRAL
@@ -351,20 +300,10 @@ class FullscreenActivity : PageActivity() {
         }
         LaunchedEffect(demand) { onProtectionDemand(demand) }
         DisposableEffect(Unit) { onDispose { onProtectionDemand(ProtectionDemand.LIVE_OPEN) } }
-        BackHandler(enabled = fieldMark.finding || (querySheetOpen && !queryCaptureBusy)) {
-            when {
-                fieldMark.finding -> {
-                    fieldMark.find(false)
-                    if (BackgroundOperation.state.value.takeoverSessionId == session) BackgroundOperation.userResume()
-                    fieldMark.requestRead(sendAfter = false)
-                }
-                querySheetOpen && !queryCaptureBusy -> {
-                    localQuery = false
-                    privateQueriesOpen.value = false
-                    queryIdOpen.value = null
-                    createdQueryId = null
-                }
-            }
+        BackHandler(enabled = fieldMark.finding) {
+            fieldMark.find(false)
+            if (BackgroundOperation.state.value.takeoverSessionId == session) BackgroundOperation.userResume()
+            fieldMark.requestRead(sendAfter = false)
         }
         if (fieldAsk != null) FieldSelectionRead(
             state = fieldMark,
@@ -379,7 +318,7 @@ class FullscreenActivity : PageActivity() {
                 if (fieldAsk.live) fieldMark.problem = tr(S.field_changed)
             }
         }
-        val hideControls = fieldAsk != null || querySheetOpen || creatingDirectQuery
+        val hideControls = fieldAsk != null
         LaunchedEffect(hideControls) { if (hideControls) typing = false }
         // 1.4.0-beta5: every new request opens unfolded. The folded ball was kept from an earlier request (and folded
         // by itself during a lesson), so a lesson's Start and a text question's Send were hidden behind it.
@@ -446,7 +385,7 @@ class FullscreenActivity : PageActivity() {
                 val ph = pw / aspect
                 Box(Modifier.size(pw, ph).glowBorder(mode, 22.dp, width = 3.dp, pad = 10.dp)) {
                     val liveInputReady = protection.phase.showLivePreview && demand == ProtectionDemand.LIVE_OPEN &&
-                        !fieldSelecting && !querySheetOpen && !creatingDirectQuery
+                        !fieldSelecting
                     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(neutralVeil).onSizeChanged { picSize = it }
                         .onGloballyPositioned { picAt = it.positionInWindow() }
                         .pointerInput(session, takenOver, marking, liveInputReady, edges) {
@@ -518,18 +457,11 @@ class FullscreenActivity : PageActivity() {
                             } else {
                                 Box(Modifier.fillMaxSize().background(neutralVeil))
                             }
-                        } else if (querySheetOpen && protection.phase.showSensitiveContent) {
-                            val snap = queryBackdrop?.takeIf { !it.isRecycled }
-                            if (snap != null) {
-                                Image(snap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                            } else {
-                                Box(Modifier.fillMaxSize().background(neutralVeil))
-                            }
                         } else {
                             // Opaque neutral veil during HIDING_FOR_CAPTURE / NEUTRAL_CAPTURE / SECURING_FOR_REVIEW:
                             // zero sensitive pixels visible while FLAG_SECURE is being cleared or committed.
                             Box(Modifier.fillMaxSize().background(neutralVeil), contentAlignment = Alignment.Center) {
-                                if (fieldMark.loading || queryCaptureBusy || protection.phase == ProtectionPhase.SECURING_FOR_REVIEW) {
+                                if (fieldMark.loading || protection.phase == ProtectionPhase.SECURING_FOR_REVIEW) {
                                     CircularProgressIndicator(color = cs.primary)
                                 }
                             }
@@ -574,12 +506,6 @@ class FullscreenActivity : PageActivity() {
                 // landscape app is small on an upright page). Without recreating the page: the takeover goes on.
                 val wide = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                 // 1.4.0-beta5: only when it helps: a landscape picture on an upright page, or the page already turned.
-                if (req == null && !typing && !recording && prepId == null && !s.userStopped) {
-                    if (!querySheetOpen && ManualScreen.isManual(session) && takenOver) {
-                        Circle(Icons.Filled.Bookmarks, tr(S.local_query_title), topBtnBg, cs.primary, cs.dividerLine) { localQuery = true }
-                        Spacer(Modifier.width(8.dp))
-                    }
-                }
                 if (wide || s.screenWidth > s.screenHeight) {
                     Circle(Icons.Filled.ScreenRotation, if (wide) tr(S.fullscreen_activity_switch_to_portrait) else tr(S.fullscreen_activity_switch_to_landscape), topBtnBg, topBtnFg, cs.dividerLine) {
                         requestedOrientation = if (wide) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -596,14 +522,14 @@ class FullscreenActivity : PageActivity() {
             }
 
             // 1.3.0-beta14: what the agent asked to be shown, in full, while the user shows it.
-            if (showCard && !querySheetOpen && !BriefPlace.ball && !BriefPlace.bottom) RequestCard(req, session, recording, prepId != null && !recording, teachN ?: 0, paused, takenOver, mark, ::markReply,
+            if (showCard && !BriefPlace.ball && !BriefPlace.bottom) RequestCard(req, session, recording, prepId != null && !recording, teachN ?: 0, paused, takenOver, mark, ::markReply,
                 Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp), onFold = { BriefPlace.ball = true }, onMove = { BriefPlace.bottom = true }, atBottom = false, startSaying = sayNow.value, fieldMark = fieldMark, fieldRevealProtected = protection.phase.showSensitiveContent)
             }
 
             // 1.4.0-beta7 (rainbow: the card over the page could not be moved; earlier versions folded it into a button
             // that could be dragged): folded, the request is a ball floating over the picture, dragged anywhere, tapped
             // to open again.
-            if (showCard && !querySheetOpen && BriefPlace.ball) {
+            if (showCard && BriefPlace.ball) {
                 Box(Modifier.align(Alignment.TopEnd).padding(top = 96.dp, end = 16.dp)
                     .offset { androidx.compose.ui.unit.IntOffset(BriefPlace.dx.toInt(), BriefPlace.dy.toInt()) }
                     .size(52.dp).glassSheet(CircleShape).border(1.5.dp, cs.primary.copy(alpha = 0.55f), CircleShape)
@@ -623,26 +549,7 @@ class FullscreenActivity : PageActivity() {
             // Bottom block: floats over the picture and rides on top of the keyboard.
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().navigationBarsPadding().padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (querySheetOpen) androidx.compose.runtime.key(s.generation, openQueryId, createdQueryId, queriesNow, querySheetReload) {
-                    FullscreenQuerySheet(
-                        generation = s.generation,
-                        initialQueryId = createdQueryId ?: openQueryId,
-                        startPrivate = queriesNow && createdQueryId == null,
-                        protection = protection,
-                        onCaptureBusyChanged = { queryCaptureBusy = it },
-                        onSnapshotUpdated = { queryBackdrop = it },
-                        onCreateQuery = if (takenOver) {
-                            { creatingDirectQuery = true }
-                        } else null,
-                        onClose = {
-                            localQuery = false
-                            privateQueriesOpen.value = false
-                            queryIdOpen.value = null
-                            createdQueryId = null
-                        },
-                    )
-                }
-                if (showCard && !querySheetOpen && !BriefPlace.ball && BriefPlace.bottom) RequestCard(req, session, recording, prepId != null && !recording, teachN ?: 0, paused, takenOver, mark, ::markReply,
+                if (showCard && !BriefPlace.ball && BriefPlace.bottom) RequestCard(req, session, recording, prepId != null && !recording, teachN ?: 0, paused, takenOver, mark, ::markReply,
                     onFold = { BriefPlace.ball = true }, onMove = { BriefPlace.bottom = false }, atBottom = true, startSaying = sayNow.value, fieldMark = fieldMark, fieldRevealProtected = protection.phase.showSensitiveContent)
                 if (typing && !hideControls) {
                     // 1.4.0-beta13 (rainbow): no box of ours: the keyboard button brings up the user's own keyboard,
@@ -701,22 +608,6 @@ class FullscreenActivity : PageActivity() {
                         }
                     }
                 }
-            }
-
-            if (creatingDirectQuery && ManualScreen.isManual(session)) {
-                DirectQueryCreatePane(
-                    session = session,
-                    generation = s.generation,
-                    protection = protection,
-                    onProtectionDemand = { directQueryDemand = it },
-                    onSaved = { created ->
-                        createdQueryId = created.id
-                        querySheetReload++
-                        localQuery = true
-                        creatingDirectQuery = false
-                    },
-                    onClose = { creatingDirectQuery = false },
-                )
             }
         }
     }

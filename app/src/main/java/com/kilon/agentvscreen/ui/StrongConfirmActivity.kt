@@ -556,15 +556,7 @@ class StrongConfirmActivity : ComponentActivity() {
                                 label = tr(S.strong_confirm_activity_source_address),
                                 value = req.sourceAddress?.takeIf { it.isNotBlank() } ?: tr(S.settings_unknown),
                             )
-                            // 2.1.0-beta1: "private queries only" is offered once there is a numeric on-device query to expose.
-                            val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
-                            val hasQueries by androidx.compose.runtime.produceState(false, appCtx) {
-                                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    runCatching { com.kilon.agentvscreen.cmd.LocalQueries.list(appCtx).any { q -> q.current.outputs.any { it.numeric } } }
-                                        .getOrDefault(false)
-                                }
-                            }
-                            val opts = req.selectableScopes.filter { it in Tokens.PUBLIC_PAIRING_OPTIONS && (it != Tokens.PRIVATE_QUERIES || hasQueries) }
+                            val opts = req.selectableScopes.filter { it in Tokens.PUBLIC_LEVELS }
                                 .ifEmpty { listOf(Tokens.LOOK) }
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(

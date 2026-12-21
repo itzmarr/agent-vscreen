@@ -1329,6 +1329,8 @@ private fun RoundBtn(icon: ImageVector, desc: String, bg: Color, tint: Color, bo
 internal fun DockTab(mode: Mode, right: Boolean, asking: Int = 0) {
     val shape = if (right) RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp) else RoundedCornerShape(topEnd = 30.dp, bottomEnd = 30.dp)
     val tabFill = Brush.verticalGradient(listOf(Color(0xFF6B5CE7), Color(0xFF5347A3)))
+    // No Compose .shadow() on the WRAP_CONTENT overlay root: WindowManager clips elevation shadows at the
+    // rectangular window bounds, leaving a greyish-purple square box behind the rounded corners.
     if (asking > 0) {
         val pulse = if (shouldAnimateLook()) {
             val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "ask")
@@ -1336,7 +1338,6 @@ internal fun DockTab(mode: Mode, right: Boolean, asking: Int = 0) {
         } else 1f
         Box(
             Modifier.width(Overlay.TAB_W.dp).height(Overlay.TAB_H.dp)
-                .shadow(14.dp, shape, ambientColor = Palette.brand, spotColor = Palette.brand)
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(Color(0xFF8C6BFF), Color(0xFF6252CC))))
                 .border(1.5.dp, Color.White.copy(alpha = 0.45f + 0.4f * pulse), shape),
@@ -1348,7 +1349,6 @@ internal fun DockTab(mode: Mode, right: Boolean, asking: Int = 0) {
     }
     Box(
         Modifier.width(Overlay.TAB_W.dp).height(Overlay.TAB_H.dp)
-            .shadow(10.dp, shape, ambientColor = Color(0x555347A3), spotColor = Color(0x665347A3))
             .clip(shape)
             .background(tabFill)
             .border(1.dp, Color(0x4DFFFFFF), shape),

@@ -698,8 +698,10 @@ class ResultFieldTest {
         assertEquals("荣耀账号", byCard.match.value.text)
         assertEquals("kilon", byCard.match.label.text)
 
-        // Standalone row falls back cleanly to NeedLabel without grabbing another row.
-        assertTrue(fp.smartSelect(mobile) is FieldPage.SmartPick.NeedLabel)
+        // Standalone row matches cleanly via REGION without grabbing another row.
+        val byRegion = fp.smartSelect(mobile) as FieldPage.SmartPick.Matched
+        assertEquals("移动网络", byRegion.match.value.text)
+        assertEquals(FieldLayout.REGION, byRegion.match.rule.layout)
 
         // Vertical numeric KPI card under page header matches from either value or label.
         val batHdr = El(0, "电池", Rect(60, 60, 180, 110), true, heading = true)
@@ -713,10 +715,11 @@ class ResultFieldTest {
         val byCap = batPage.smartSelect(batLbl) as FieldPage.SmartPick.Matched
         assertEquals("72%", byCap.match.value.text)
 
-        // Valid pair with no header above falls back cleanly to NeedPage.
+        // Valid pair on a screen with no header matches cleanly with PagePlacement.NONE.
         val noHeader = FieldPage(activity, listOf(wlan, wlanVal), 3, 300)
-        val needPage = noHeader.smartSelect(wlanVal) as FieldPage.SmartPick.NeedPage
-        assertEquals("已关闭", needPage.value.text)
-        assertEquals("WLAN", needPage.label.text)
+        val noHdrMatch = noHeader.smartSelect(wlanVal) as FieldPage.SmartPick.Matched
+        assertEquals("已关闭", noHdrMatch.match.value.text)
+        assertEquals("WLAN", noHdrMatch.match.label.text)
+        assertEquals(PagePlacement.NONE, noHdrMatch.match.rule.pagePlacement)
     }
 }

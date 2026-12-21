@@ -1,23 +1,36 @@
 package com.kilon.agentvscreen.ui
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
+import com.kilon.agentvscreen.cmd.CondKind
 import com.kilon.agentvscreen.cmd.El
 import com.kilon.agentvscreen.cmd.FieldCapture
+import com.kilon.agentvscreen.cmd.FieldLayout
 import com.kilon.agentvscreen.cmd.FieldPage
+import com.kilon.agentvscreen.cmd.PagePlacement
+import com.kilon.agentvscreen.cmd.StepTarget
+import com.kilon.agentvscreen.cmd.Steps
+import com.kilon.agentvscreen.cmd.Teach
+import com.kilon.agentvscreen.cmd.TeachSnap
+import com.kilon.agentvscreen.core.VScreenGame
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = android.app.Application::class)
 class FieldSelectionTest {
     private val cells = listOf(El(0, "72%", Rect(80, 60, 120, 80), true),
         El(0, "Battery", Rect(10, 60, 70, 80), true), El(0, "Settings", Rect(10, 0, 80, 20), true))
     private val frame = FieldCapture(Bitmap.createBitmap(140, 100, Bitmap.Config.ARGB_8888),
-        FieldPage("app/.Main", cells, 1, 1), 1)
+        FieldPage("app/.Main", cells, 1, 1, 140, 100), 1)
 
     private fun sending(): FieldMarkState = FieldMarkState().apply {
         reset(42)
@@ -59,13 +72,6 @@ class FieldSelectionTest {
         assertEquals(1, calls)
     }
 
-    @Test fun resultsAreBoundToTheQueryRevisionOptionAndScreen() {
-        val key = QueryResultKey("q", 1, 0, 7)
-        val readings = mapOf(key to "72%")
-        for (other in listOf(key.copy(queryId = "other"), key.copy(serial = 2), key.copy(option = 1), key.copy(generation = 8)))
-            assertNull(readings[other])
-    }
-
     @Test fun noteHeadlineSplitsTitleAndPreviewCleanly() {
         assertEquals(
             "浇水补记④" to "西侧沿广场外路往南，过圆叶顶和方草顶屋",
@@ -81,120 +87,151 @@ class FieldSelectionTest {
         )
     }
 
-    @Test fun smartOneTapPickerMatchesValueOrLabelAndAllowsInstantRetargeting() {
+    @Test fun smartOneTapPickerHandlesSettingsCalculatorBottomTitleAndGameHud() {
+        // 1) Classic Settings list + instant retargeting.
         val title = El(0, "设置", Rect(80, 100, 260, 160), true)
         val wlan = El(0, "WLAN", Rect(80, 300, 240, 350), true)
         val wlanVal = El(0, "已关闭", Rect(600, 300, 740, 350), true)
         val bt = El(0, "蓝牙", Rect(80, 460, 200, 510), true)
         val btVal = El(0, "已开启", Rect(600, 460, 740, 510), true)
-        val mobile = El(0, "移动网络", Rect(80, 620, 260, 670), true)
         val cap = FieldCapture(
             Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888),
-            FieldPage("settings/.Main", listOf(title, wlan, wlanVal, bt, btVal, mobile), 1, 1),
+            FieldPage("settings/.Main", listOf(title, wlan, wlanVal, bt, btVal), 1, 1, 800, 800),
             1,
         )
         val s = FieldMarkState().apply {
             reset(1)
             accept(checkNotNull(pending), cap, null) { fail("initial load cannot send") }
         }
-
-        // 1 tap on value ("已关闭") -> instant match with WLAN & 设置.
         s.onBounds(wlanVal.box)
         assertNotNull(s.match)
         assertEquals("已关闭", s.match!!.value.text)
         assertEquals("WLAN", s.match!!.label.text)
-        assertEquals("设置", s.match!!.page.text)
+        assertEquals(PagePlacement.ABOVE, s.match!!.rule.pagePlacement)
 
-        // 1 tap on another row's LABEL ("蓝牙") -> immediately switches without needing Reset!
         s.onBounds(bt.box)
         assertNotNull(s.match)
         assertEquals("已开启", s.match!!.value.text)
         assertEquals("蓝牙", s.match!!.label.text)
-        assertEquals("设置", s.match!!.page.text)
 
-        // 1 tap on standalone row ("移动网络") -> does not guess an unrelated neighbor; asks for label.
-        s.onBounds(mobile.box)
-        assertNull(s.match)
-        assertEquals(1, s.picked.size)
-        assertEquals("移动网络", s.picked.single().text)
+        // 2) Calculator: standalone top display "30" with NO top title and NO text label, keypad "AC" at bottom!
+        val calcVal = El(0, "30", Rect(560, 120, 740, 220), true)
+        val acBtn = El(0, "AC", Rect(60, 540, 180, 620), true, clickable = true)
+        val calcPage = FieldPage("calc/.Main", listOf(calcVal, acBtn), 1, 1, 800, 800)
+        val calcState = FieldMarkState().apply {
+            reset(2)
+            accept(checkNotNull(pending), FieldCapture(Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888), calcPage, 1), null) {}
+        }
+        calcState.onBounds(calcVal.box)
+        assertNotNull("calculator display must succeed in 1 tap", calcState.match)
+        assertEquals("30", calcState.match!!.value.text)
+        assertEquals(FieldLayout.REGION, calcState.match!!.rule.layout)
+        assertEquals(PagePlacement.BELOW, calcState.match!!.rule.pagePlacement)
+        // Re-reads live updated calculator result "42" in the same display slot!
+        val calcUpdated = FieldPage("calc/.Main", listOf(calcVal.copy(text = "42"), acBtn), 2, 2, 800, 800)
+        assertEquals("42", calcUpdated.resolve(calcState.match!!.rule).value.text)
+
+        // 3) Game HUD: pure OCR number "1280" next to an icon, ZERO text labels & ZERO text headers!
+        val gold = El(0, "1280", Rect(640, 40, 760, 90), false)
+        val hudPage = FieldPage("game/.Play", listOf(gold), 1, 1, 800, 800)
+        val hudState = FieldMarkState().apply {
+            reset(3)
+            accept(checkNotNull(pending), FieldCapture(Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888), hudPage, 1), null) {}
+        }
+        hudState.onBounds(gold.box)
+        assertNotNull("game HUD standalone number must succeed in 1 tap", hudState.match)
+        assertEquals("1280", hudState.match!!.value.text)
+        assertEquals(FieldLayout.REGION, hudState.match!!.rule.layout)
+        assertEquals(PagePlacement.NONE, hudState.match!!.rule.pagePlacement)
+        val hudNext = FieldPage("game/.Play", listOf(gold.copy(text = "1500")), 2, 2, 800, 800)
+        assertEquals("1500", hudNext.resolve(hudState.match!!.rule).value.text)
     }
 
-    @Test fun stagedPickerValidationRejectsBadStep2AndStep3WithoutMisleadingStaleErrors() {
-        val title = El(0, "设置", Rect(80, 100, 260, 160), true)
-        val wlan = El(0, "WLAN", Rect(80, 300, 240, 350), true)
-        val wlanVal = El(0, "已关闭", Rect(600, 300, 740, 350), true)
-        val bt = El(0, "蓝牙", Rect(80, 460, 200, 510), true)
-        val btVal = El(0, "已开启", Rect(600, 460, 740, 510), true)
-        val mobile = El(0, "移动网络", Rect(80, 620, 260, 670), true)
+    @Test fun manualPickerAllowsBottomLandmarkAndRejectsBadStep2Cleanly() {
+        val wlan = El(0, "WLAN", Rect(80, 140, 240, 190), true)
+        val wlanVal = El(0, "已关闭", Rect(600, 140, 740, 190), true)
+        val bottomTab = El(0, "我的", Rect(340, 720, 460, 770), true)
         val cap = FieldCapture(
             Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888),
-            FieldPage("settings/.Main", listOf(title, wlan, wlanVal, bt, btVal, mobile), 1, 1),
+            FieldPage("app/.BottomTab", listOf(wlan, wlanVal, bottomTab), 1, 1, 800, 800),
             1,
         )
-        fun freshManualState() = FieldMarkState().apply {
+        fun freshManual() = FieldMarkState().apply {
             reset(1)
-            accept(checkNotNull(pending), cap, null) { fail("initial load cannot send") }
+            accept(checkNotNull(pending), cap, null) {}
             enterManualMode()
         }
 
-        // 1) Reversed horizontal pick (WLAN first, 已关闭 second) rejected IMMEDIATELY at step 2.
-        val s1 = freshManualState()
+        // Reversed horizontal pair rejected immediately at step 2.
+        val s1 = freshManual()
         s1.onBounds(wlan.box)
-        assertEquals(1, s1.picked.size)
         s1.onBounds(wlanVal.box)
-        assertEquals("reversed horizontal pair must stay at step 1", 1, s1.picked.size)
+        assertEquals(1, s1.picked.size)
         assertNotNull(s1.problem)
 
-        // 2) Diagonal unrelated pair (已关闭 + 蓝牙) rejected IMMEDIATELY at step 2.
-        val s2 = freshManualState()
+        // Step 3 with BOTTOM landmark ("我的") succeeds cleanly with PagePlacement.BELOW!
+        val s2 = freshManual()
         s2.onBounds(wlanVal.box)
-        s2.onBounds(bt.box)
-        assertEquals("diagonal pair must stay at step 1", 1, s2.picked.size)
-        assertNotNull(s2.problem)
-
-        // 3) Step 3 tapped BELOW label (移动网络) gives explicit positioning error (not STALE) and preserves steps 1-2.
-        val s3 = freshManualState()
-        s3.onBounds(wlanVal.box)
-        s3.onBounds(wlan.box)
-        assertEquals(2, s3.picked.size)
-        s3.onBounds(mobile.box)
-        assertEquals("invalid step 3 must keep steps 1-2 intact", 2, s3.picked.size)
-        assertNotNull(s3.problem)
-        assertFalse("frozen selection error must not blame page change", s3.problem!!.contains("过期"))
-        // Now tapping valid title above immediately completes selection!
-        s3.onBounds(title.box)
-        assertEquals(3, s3.picked.size)
-        assertNotNull(s3.match)
-        assertEquals("已关闭", s3.match!!.value.text)
+        s2.onBounds(wlan.box)
+        s2.onBounds(bottomTab.box)
+        assertNotNull(s2.match)
+        assertEquals("已关闭", s2.match!!.value.text)
+        assertEquals(PagePlacement.BELOW, s2.match!!.rule.pagePlacement)
     }
 
-    @Test fun mergeQueryOutputEnforcesCompatibilityAndIdempotency() {
-        val wlan = com.kilon.agentvscreen.cmd.FieldRule("settings/.Main", "设置", "WLAN", false, "")
-        val bt = com.kilon.agentvscreen.cmd.FieldRule("settings/.Main", "设置", "蓝牙", false, "")
-        val battery = com.kilon.agentvscreen.cmd.FieldRule("settings/.Main", "设置", "电量", true, "%")
-        val otherPage = com.kilon.agentvscreen.cmd.FieldRule("settings/.Other", "关于", "版本", false, "")
+    @Test fun iconStepParsingTemplateMatchingAndCalculatorCleanStartGuard() {
+        // 1) Step parser handles icon:<name> target and conditions cleanly.
+        val tapStep = Steps.parse("tap icon:浇水 until gone:icon:浇水")
+        assertEquals(StepTarget.Icon("浇水"), tapStep.target)
+        assertEquals(CondKind.ICON_GONE, tapStep.until?.single()?.kind)
+        assertEquals("浇水", tapStep.until?.single()?.text)
 
-        val (one, err1) = mergeQueryOutput(emptyList(), wlan)
-        assertNull(err1)
-        assertEquals(listOf(wlan), one)
+        val ifStep = Steps.parse("if icon:背包 { tap icon:背包 }")
+        assertEquals(CondKind.ICON, ifStep.until?.single()?.kind)
+        assertEquals("背包", ifStep.until?.single()?.text)
 
-        // Exact same rule is idempotent (tapping Save while same match is active never fails).
-        val (same, errSame) = mergeQueryOutput(one, wlan)
-        assertNull(errSame)
-        assertEquals(listOf(wlan), same)
+        // 2) VScreenGame.matchIcon finds shifted coloured icon and rejects disabled greyed-out copy.
+        val tpl = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+        Canvas(tpl).apply {
+            drawColor(Color.rgb(30, 120, 230))
+            drawCircle(24f, 24f, 14f, Paint().apply { color = Color.rgb(255, 220, 40) })
+        }
+        val scene = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)
+        Canvas(scene).apply {
+            drawColor(Color.rgb(240, 240, 240))
+            drawBitmap(tpl, 180f, 160f, null)
+        }
+        val hit = VScreenGame.matchIcon(tpl, Rect(500, 450, 650, 600), scene)
+        assertNotNull("shifted icon must match", hit)
+        assertTrue(hit!!.first.contains(204, 184))
 
-        // Compatible second label on the same page merges cleanly.
-        val (two, err2) = mergeQueryOutput(one, bt)
-        assertNull(err2)
-        assertEquals(listOf(wlan, bt), two)
+        val greyScene = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)
+        Canvas(greyScene).apply {
+            drawColor(Color.rgb(240, 240, 240))
+            val g = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+            Canvas(g).apply {
+                drawColor(Color.rgb(120, 120, 120))
+                drawCircle(24f, 24f, 14f, Paint().apply { color = Color.rgb(170, 170, 170) })
+            }
+            drawBitmap(g, 180f, 160f, null)
+        }
+        assertNull("disabled grey icon must not falsely match active coloured icon",
+            VScreenGame.matchIcon(tpl, Rect(500, 450, 650, 600), greyScene))
 
-        // Mismatched numeric/unit or different activity is rejected without mutating existing list.
-        val (badType, errType) = mergeQueryOutput(one, battery)
-        assertNotNull(errType)
-        assertEquals(one, badType)
-
-        val (badPage, errPage) = mergeQueryOutput(one, otherPage)
-        assertNotNull(errPage)
-        assertEquals(one, badPage)
+        // 3) Calculator clean-display start guard catches leftover "30" or "12+18" before blind replay!
+        val cleanSnap = TeachSnap(
+            "com.honor.calculator",
+            listOf(
+                El(0, "0", Rect(400, 150, 960, 260), true, editable = true),
+                El(1, "AC", Rect(60, 500, 200, 600), true, clickable = true),
+            ),
+            "com.honor.calculator/.Calculator",
+        )
+        val start = checkNotNull(Teach.startJson(cleanSnap))
+        assertTrue(start.optBoolean("clean_display"))
+        assertNull(Teach.atStart(start, "com.honor.calculator", "com.honor.calculator/.Calculator", { it == "AC" }, emptyList()))
+        val blocked = Teach.atStart(start, "com.honor.calculator", "com.honor.calculator/.Calculator", { it == "AC" }, listOf("30"))
+        assertNotNull("dirty calculator display must block blind use replay", blocked)
+        assertTrue(blocked!!.contains("30"))
     }
 }

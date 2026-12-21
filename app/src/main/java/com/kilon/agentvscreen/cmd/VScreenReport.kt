@@ -569,7 +569,24 @@ internal fun VScreenOffloadHandler.snapshot(d: VScreenDisplay, freshMs: Long = 1
             com.kilon.agentvscreen.core.VScreenAwake.stateOf(d)?.let { it == android.view.Display.STATE_ON }, d.parked)
         val icons = iconsF?.let { f -> runCatching { f.get(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull() }
         val visible = items?.let { VScreenPerception.still(it, mask) }
-        val elements = if (fields) fieldElements(d.height, raw, visible, act?.substringBefore('/')) else mergeElements(d, raw, visible, icons)
+        val baseElements = if (fields) fieldElements(d.height, raw, visible, act?.substringBefore('/')) else mergeElements(d, raw, visible, icons)
+        val elements = if (!fields && fv != null) {
+            val pkg = act?.substringBefore('/')
+            val saved = pkg?.let { com.kilon.agentvscreen.core.VScreenMap.icons(it) }.orEmpty()
+            if (saved.isEmpty()) baseElements else {
+                val matched = saved.mapNotNull { ic ->
+                    val tpl = com.kilon.agentvscreen.core.VScreenMap.iconBitmap(pkg!!, ic.name) ?: return@mapNotNull null
+                    val hit = try { com.kilon.agentvscreen.core.VScreenGame.matchIcon(tpl, ic.permille(), fv.first) } finally { tpl.recycle() }
+                    hit?.let { (box, _) ->
+                        El(0, "icon:${ic.name}", box, fromA11y = false, clickable = true, kind = ElKind.TEXT, hint = ic.note.ifBlank { null })
+                    }
+                }
+                if (matched.isEmpty()) baseElements else {
+                    val startN = (baseElements.maxOfOrNull { it.n } ?: 0) + 1
+                    baseElements + matched.mapIndexed { idx, el -> el.copy(n = startN + idx) }
+                }
+            }
+        } else baseElements
         return Snap(fv?.first, fv?.second ?: -1L, items, elements, act, reused, mask,
             problem ?: VScreenOcr.downLine(null), fellBack, stale)
     }
