@@ -1344,11 +1344,12 @@ internal fun PortDialog(onDone: () -> Unit) {
         title = { DialogTitle(tr(S.connect_port_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.OutlinedTextField(
-                    text, { v -> text = v.filter { it.isDigit() }.take(5) }, Modifier.fillMaxWidth(), singleLine = true,
-                    placeholder = { Text(ApiConfig.DEFAULT_PORT.toString()) },
+                AvsField(
+                    value = text,
+                    onValueChange = { v -> text = v.filter { it.isDigit() }.take(5) },
+                    placeholder = ApiConfig.DEFAULT_PORT.toString(),
+                    singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                    isError = problem != null, shape = RoundedCornerShape(18.dp),
                 )
                 Text(problem ?: tr(S.connect_port_note, ApiConfig.PORT_SPAN), fontSize = 13.sp, lineHeight = 18.sp,
                     color = if (problem != null) Palette.stopped else MiuixTheme.colorScheme.onSurfaceVariantSummary)

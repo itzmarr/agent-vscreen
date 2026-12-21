@@ -59,6 +59,16 @@ class ShotTest {
             v.draw(Canvas(b))
             FileOutputStream(File(out, "ask-choose.png")).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+        run {
+            val textAsk = com.kilon.agentvscreen.host.UserAsk.create(app, com.kilon.agentvscreen.host.UserAsk.Kind.TEXT, "shot", "这次要填什么收件地址？", "只用于这一步表单填写")
+            val a = Robolectric.buildActivity(AskActivity::class.java, android.content.Intent().putExtra("id", textAsk.id)).setup().get()
+            repeat(60) { ShadowLooper.idleMainLooper(); Thread.sleep(50) }
+            val v = a.window.decorView
+            val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+            v.draw(Canvas(b))
+            FileOutputStream(File(out, "ask-text.png")).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            com.kilon.agentvscreen.host.UserAsk.answer(app, textAsk.id, false)
+        }
         // 1.3 beta4: the hero when hidden (wakeable) and when agents are blocked.
         for ((name, blocked) in listOf("home-hidden" to false, "home-blocked" to true)) {
             com.kilon.agentvscreen.host.Prefs.setServiceOn(app, false)
@@ -178,7 +188,7 @@ class RequestCardShotTest {
                     onBounds(v.box)
                 }
                 androidx.compose.foundation.layout.Column(
-                    androidx.compose.ui.Modifier.backdrop().padding(12.dp),
+                    androidx.compose.ui.Modifier.background(top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surface).padding(12.dp),
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
                 ) {
                     val w = androidx.compose.ui.Modifier.width(280.dp)
@@ -201,5 +211,162 @@ class RequestCardShotTest {
         v.draw(Canvas(b))
         FileOutputStream(File(out, "request-cards.png")).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         @Suppress("UNUSED_VARIABLE") val unused = choose
+    }
+}
+
+/** Pure native Miuix TeachReview & single-page InlineQueryStage visual audit screenshots (only when AVS_SHOTS is set). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = android.app.Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
+class TeachReviewShotTest {
+    private fun mockSettingsBitmap(): Bitmap {
+        val bmp = Bitmap.createBitmap(540, 1170, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val bg = android.graphics.Paint().apply { color = android.graphics.Color.parseColor("#F5F6FA") }
+        val card = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+        val titleP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#18181B"); textSize = 48f; isFakeBoldText = true
+        }
+        val rowP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#18181B"); textSize = 28f
+        }
+        val subP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#71717A"); textSize = 24f
+        }
+        val divP = android.graphics.Paint().apply { color = android.graphics.Color.parseColor("#EBECEF"); strokeWidth = 2f }
+        c.drawRect(0f, 0f, 540f, 1170f, bg)
+        c.drawText("设置", 36f, 100f, titleP)
+        c.drawRoundRect(24f, 140f, 516f, 520f, 28f, 28f, card)
+        val items = listOf("WLAN" to "已关闭", "蓝牙" to "已开启", "移动网络" to "", "荣耀互联" to "")
+        items.forEachIndexed { idx, (lbl, v) ->
+            val y = 210f + idx * 92f
+            if (idx > 0) c.drawLine(48f, y - 54f, 492f, y - 54f, divP)
+            c.drawText(lbl, 48f, y, rowP)
+            if (v.isNotEmpty()) c.drawText(v, 390f, y, subP)
+        }
+        return bmp
+    }
+
+    private fun mockSelection(picked: Boolean): FieldMarkState = FieldMarkState().apply {
+        val title = com.kilon.agentvscreen.cmd.El(0, "设置", android.graphics.Rect(30, 50, 160, 110), true, toolbarTitle = true)
+        val wlanLbl = com.kilon.agentvscreen.cmd.El(1, "WLAN", android.graphics.Rect(40, 175, 160, 225), true)
+        val wlanVal = com.kilon.agentvscreen.cmd.El(2, "已关闭", android.graphics.Rect(380, 175, 490, 225), true)
+        val btLbl = com.kilon.agentvscreen.cmd.El(3, "蓝牙", android.graphics.Rect(40, 267, 130, 317), true)
+        val btVal = com.kilon.agentvscreen.cmd.El(4, "已开启", android.graphics.Rect(380, 267, 490, 317), true)
+        val cap = com.kilon.agentvscreen.cmd.FieldCapture(
+            mockSettingsBitmap(),
+            com.kilon.agentvscreen.cmd.FieldPage("com.android.settings/.Settings", listOf(title, wlanLbl, wlanVal, btLbl, btVal), 1, 1),
+            1L,
+        )
+        reset(1)
+        accept(checkNotNull(pending), cap, null) {}
+        if (picked) onBounds(wlanVal.box)
+    }
+
+    @Test fun render() {
+        val out = System.getenv("AVS_SHOTS") ?: return
+        animateLook = false; Glass.blurOk = false
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        com.kilon.agentvscreen.host.AppLogger.init(app)
+        com.kilon.agentvscreen.api.ApiConfig.init(app)
+
+        fun capture(fileName: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+            val a = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
+            a.setContent { AvsTheme { content() } }
+            repeat(30) { ShadowLooper.idleMainLooper(); Thread.sleep(30) }
+            val v = a.window.decorView
+            val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+            v.draw(Canvas(b))
+            FileOutputStream(File(out, fileName)).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+
+        capture("teach-review-query-empty.png") {
+            val cs = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+            val sel = androidx.compose.runtime.remember { mockSelection(picked = false) }
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(cs.surface)) {
+                PureTopBar(title = "新建本机查询", subtitle = "设置", onClose = {})
+                InlineQueryStage(
+                    selection = sel,
+                    revealProtected = true,
+                    busy = false,
+                    savedOutputs = emptyList(),
+                    name = "",
+                    onNameChange = {},
+                    onCommitMatch = {},
+                    onRemoveOutput = {},
+                    errorMessage = null,
+                    saveEnabled = false,
+                    onSave = {},
+                    modifier = androidx.compose.ui.Modifier.weight(1f),
+                )
+            }
+        }
+
+        capture("teach-review-query-picked.png") {
+            val cs = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+            val sel = androidx.compose.runtime.remember { mockSelection(picked = true) }
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(cs.surface)) {
+                PureTopBar(title = "新建本机查询", subtitle = "设置", onClose = {})
+                InlineQueryStage(
+                    selection = sel,
+                    revealProtected = true,
+                    busy = false,
+                    savedOutputs = emptyList(),
+                    name = "设置-WLAN",
+                    onNameChange = {},
+                    onCommitMatch = {},
+                    onRemoveOutput = {},
+                    errorMessage = null,
+                    saveEnabled = true,
+                    onSave = {},
+                    modifier = androidx.compose.ui.Modifier.weight(1f),
+                )
+            }
+        }
+
+        capture("teach-review-routine.png") {
+            val cs = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+            val res = com.kilon.agentvscreen.cmd.Teach.Result(
+                session = "default",
+                purpose = null,
+                askId = null,
+                name = "连接WiFi",
+                app = "com.android.settings",
+                lines = listOf(
+                    com.kilon.agentvscreen.cmd.TeachLine(head = "tap \"WLAN\"", until = null, why = "点「WLAN」", kind = "tap"),
+                    com.kilon.agentvscreen.cmd.TeachLine(head = "tap \"连接\"", until = null, why = "点「连接」", kind = "tap"),
+                    com.kilon.agentvscreen.cmd.TeachLine(head = "type", until = null, why = "输入 Wi-Fi 名称", kind = "type", typed = "HomeWiFi"),
+                ),
+            )
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(cs.surface)) {
+                PureTopBar(title = "完成录制", subtitle = "设置 · 3 步", onClose = {})
+                MiuixModeToggle(
+                    firstLabel = "保存为示教",
+                    secondLabel = "保存为本机查询",
+                    secondSelected = false,
+                    enabled = true,
+                    onSelect = {},
+                    modifier = androidx.compose.ui.Modifier.padding(horizontal = Edge.card, vertical = 4.dp),
+                )
+                RoutineReviewBody(
+                    r = res,
+                    ask = null,
+                    name = "连接WiFi",
+                    onNameChange = {},
+                    keep = setOf(0, 1, 2),
+                    onToggleKeep = {},
+                    literal = emptySet(),
+                    onToggleLiteral = {},
+                    checks = emptyMap(),
+                    onChangeCheck = { _, _ -> },
+                    params = 1,
+                    screenGone = false,
+                    canSave = true,
+                    onSave = {},
+                    onAgain = {},
+                    modifier = androidx.compose.ui.Modifier.weight(1f),
+                )
+            }
+        }
     }
 }

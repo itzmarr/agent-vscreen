@@ -151,14 +151,18 @@ internal fun AskQuick(a: UserAsk.Ask, count: Int, k: Float, modifier: Modifier =
     }
 }
 
-/** Light glass, at the top of the app's home page. */
+/** Native Miuix card, at the top of the app's home page. */
 @Composable
 internal fun HomeAskCard(a: UserAsk.Ask, count: Int) {
     val ctx = LocalContext.current
+    val cs = MiuixTheme.colorScheme
     val now = rememberNow(time = Clock::monoMs)
+    val shape = RoundedCornerShape(20.dp)
     Column(
-        Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp))
-            .border(1.5.dp, Brush.linearGradient(listOf(Color(0xFF8B7CFF), Palette.asking)), RoundedCornerShape(24.dp))
+        Modifier.fillMaxWidth()
+            .clip(shape)
+            .background(cs.surfaceContainer)
+            .border(1.2.dp, cs.primary.copy(alpha = 0.35f), shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

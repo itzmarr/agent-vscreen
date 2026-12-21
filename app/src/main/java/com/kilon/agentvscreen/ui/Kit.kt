@@ -32,9 +32,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -59,27 +57,9 @@ object Glass {
     val accent = Brush.horizontalGradient(listOf(Color(0xFF6C5CE7), Color(0xFF9B7BFF)))
 }
 
-/** Unified light/dark theme-aware frosted sheet glass matching the main app's white-purple Miuix language. */
-@Composable
-fun Modifier.glassDark(shape: Shape): Modifier = this.glassSheet(shape)
-
-/** Light glass (dark glass in dark mode) for the app's own cards: the miuix card colour, translucent over the backdrop. */
-@Composable
-fun Modifier.glass(shape: Shape = RoundedCornerShape(24.dp), lift: Boolean = true): Modifier {
-    val dark = isSystemInDarkTheme()
-    val c = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-    val fill = c.surfaceContainer.copy(alpha = if (dark) 0.78f else 0.86f)
-    val edge = if (dark) Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color(0x08FFFFFF)))
-        else Brush.verticalGradient(listOf(Color(0xCCFFFFFF), Color(0x40C9C0F5)))
-    return this
-        .then(if (lift && !dark) Modifier.shadow(8.dp, shape, ambientColor = Color(0x1A5B4BDB), spotColor = Color(0x1A5B4BDB)) else Modifier)
-        .clip(shape).background(fill).border(1.dp, edge, shape)
-}
-
 /**
- * 1.3.0-beta17: glass for what FLOATS over content (a dialog, a bar over a scrolling list). [glass] is for cards lying
- * on the soft backdrop; over text it let the text behind show through ("调整预约" over the schedule list). This one is
- * nearly opaque, tinted violet, with a deeper violet shadow so it still reads as a lifted pane of glass.
+ * 1.3.0-beta17: glass for what FLOATS over content (a dialog, a bar over a scrolling list). Nearly opaque, tinted
+ * violet, with a soft shadow so floating overlays over the live screen stay legible against any app behind them.
  */
 @Composable
 fun Modifier.glassSheet(shape: Shape = RoundedCornerShape(28.dp)): Modifier {
@@ -118,22 +98,6 @@ fun Modifier.eatTouches(): Modifier = this.pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
         while (awaitPointerEvent().changes.any { it.pressed }) Unit
-    }
-}
-
-/** The app's backdrop: soft violet and cyan light behind the glass, so the glass reads as glass. */
-@Composable
-fun Modifier.backdrop(): Modifier {
-    val dark = isSystemInDarkTheme()
-    val base = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surface
-    return this.background(base).drawBehind {
-        val a = if (dark) 0.20f else 0.22f
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF7B6CFF).copy(alpha = a), Color.Transparent), center = Offset(size.width * 0.1f, size.height * 0.04f), radius = size.width * 0.9f),
-            radius = size.width * 0.9f, center = Offset(size.width * 0.1f, size.height * 0.04f))
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF22D3EE).copy(alpha = a * 0.7f), Color.Transparent), center = Offset(size.width * 0.95f, size.height * 0.18f), radius = size.width * 0.75f),
-            radius = size.width * 0.75f, center = Offset(size.width * 0.95f, size.height * 0.18f))
-        drawCircle(Brush.radialGradient(listOf(Color(0xFFD67BFF).copy(alpha = a * 0.6f), Color.Transparent), center = Offset(size.width * 0.3f, size.height * 0.75f), radius = size.width * 0.8f),
-            radius = size.width * 0.8f, center = Offset(size.width * 0.3f, size.height * 0.75f))
     }
 }
 

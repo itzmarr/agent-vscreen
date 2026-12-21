@@ -482,3 +482,24 @@ internal fun saveLocalQueryFromLesson(
     checkReview()
     LocalQueries.create(context, name, pkg, signer, taps, rules)
 }
+
+/** Save a direct 0-step local query from the user's held manual screen without recording a dummy lesson first. */
+internal fun saveLocalQueryFromScreen(
+    context: android.content.Context, generation: Long, pkg: String, name: String,
+    rules: List<FieldRule>, reviewedEpoch: Long, cancelled: () -> Boolean,
+): LocalQuery = VScreenOffloadHandler.localQueryQueue(cancelled) {
+    val sid = com.kilon.agentvscreen.core.ManualScreen.SESSION
+    fun checkScreen() {
+        if (cancelled()) refuseQuery("CANCELLED", S.local_query_cancelled)
+        if (!BackgroundOperation.manualQueryReady(BackgroundOperation.state.value, generation, reviewedEpoch, held = true))
+            refuseQuery("CONTROL_CHANGED", S.local_query_own_screen)
+    }
+    checkScreen()
+    LocalQueries.verify(pkg, emptyList(), rules)
+    val signer = LocalQueries.signer(context, pkg) ?: refuseQuery("STALE_QUERY", S.local_query_stale)
+    val captured = with(VScreenOffloadHandler(context.applicationContext)) { captureField(sid, generation, pkg) }
+    val anchors = rules.flatMap { captured.page.resolve(it).anchors }
+    captured.verify(sid, anchors)
+    checkScreen()
+    LocalQueries.create(context, name, pkg, signer, emptyList(), rules)
+}

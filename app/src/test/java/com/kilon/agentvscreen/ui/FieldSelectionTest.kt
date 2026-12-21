@@ -167,4 +167,34 @@ class FieldSelectionTest {
         assertNotNull(s3.match)
         assertEquals("已关闭", s3.match!!.value.text)
     }
+
+    @Test fun mergeQueryOutputEnforcesCompatibilityAndIdempotency() {
+        val wlan = com.kilon.agentvscreen.cmd.FieldRule("settings/.Main", "设置", "WLAN", false, "")
+        val bt = com.kilon.agentvscreen.cmd.FieldRule("settings/.Main", "设置", "蓝牙", false, "")
+        val battery = com.kilon.agentvscreen.cmd.FieldRule("settings/.Main", "设置", "电量", true, "%")
+        val otherPage = com.kilon.agentvscreen.cmd.FieldRule("settings/.Other", "关于", "版本", false, "")
+
+        val (one, err1) = mergeQueryOutput(emptyList(), wlan)
+        assertNull(err1)
+        assertEquals(listOf(wlan), one)
+
+        // Exact same rule is idempotent (tapping Save while same match is active never fails).
+        val (same, errSame) = mergeQueryOutput(one, wlan)
+        assertNull(errSame)
+        assertEquals(listOf(wlan), same)
+
+        // Compatible second label on the same page merges cleanly.
+        val (two, err2) = mergeQueryOutput(one, bt)
+        assertNull(err2)
+        assertEquals(listOf(wlan, bt), two)
+
+        // Mismatched numeric/unit or different activity is rejected without mutating existing list.
+        val (badType, errType) = mergeQueryOutput(one, battery)
+        assertNotNull(errType)
+        assertEquals(one, badType)
+
+        val (badPage, errPage) = mergeQueryOutput(one, otherPage)
+        assertNotNull(errPage)
+        assertEquals(one, badPage)
+    }
 }

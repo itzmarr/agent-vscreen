@@ -57,6 +57,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -142,6 +143,7 @@ internal fun FullscreenQuerySheet(
     protection: WindowProtectionHandle,
     onCaptureBusyChanged: (Boolean) -> Unit,
     onSnapshotUpdated: (android.graphics.Bitmap?) -> Unit,
+    onCreateQuery: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -363,6 +365,11 @@ internal fun FullscreenQuerySheet(
                     GlassPill(label, primary = tabPrivate) { if (!editing) tabPrivate = true }
                 }
                 Spacer(Modifier.weight(1f))
+                if (!tabPrivate && onCreateQuery != null && !editing && !privateBusy) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(cs.primaryContainer).clickable(onClick = onCreateQuery), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Add, tr(S.local_query_new), tint = cs.primary, modifier = Modifier.size(18.dp))
+                    }
+                }
             }
             Box(Modifier.size(36.dp).clip(CircleShape).background(cs.secondaryContainer).border(1.dp, cs.dividerLine, CircleShape).clickable(enabled = !editing) {
                 if (stop != null) stop.set(true) else onClose()
@@ -432,7 +439,14 @@ internal fun FullscreenQuerySheet(
                         CircularProgressIndicator(color = cs.primary, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                     }
                 } else if (item == null || cur == null) {
-                    if (loadedItems.isEmpty()) Text(tr(S.local_query_empty), color = cs.onSurfaceVariantSummary, fontSize = 13.sp)
+                    if (loadedItems.isEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(tr(S.local_query_empty), color = cs.onSurfaceVariantSummary, fontSize = 13.sp)
+                            if (onCreateQuery != null) {
+                                GlassPill(tr(S.local_query_new), primary = true, modifier = Modifier.fillMaxWidth(), onClick = onCreateQuery)
+                            }
+                        }
+                    }
                     loadedItems.forEach { q ->
                         val appName = remember(q.pkg) { VScreenOwnership.label(ctx, q.pkg) }
                         Row(
