@@ -245,7 +245,7 @@ class ApiServer(private val ctx: Context) {
         if (!gateOwnsTail) gateTailSecret = ""
         val gp = com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStart(
             wantPort, intPort, ctx.packageName, processName(), android.os.Build.VERSION.SDK_INT,
-        ).onFailure { AppLogger.warning(TAG, "gateStart failed: ${it.message}") }.getOrDefault(-1)
+        ).onFailure { AppLogger.warning(TAG, "gateStart failed: ${com.kilon.agentvscreen.core.techMessageOf(it)}") }.getOrDefault(-1)
         if (gp <= 0) return null
         return GateConfigResult(gp, gateOwnsTail, if (gateOwnsTail) tailSet.getOrNull() else null)
     }

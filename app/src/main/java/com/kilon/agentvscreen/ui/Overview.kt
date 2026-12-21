@@ -244,7 +244,8 @@ private fun Stage(s: BackgroundOperation.State, mode: Mode, last: TaskLog.Card?,
     val live = s.displayId != null && !s.idle
     val ratio = if (s.screenHeight > 0) s.screenWidth.toFloat() / s.screenHeight else 0.45f
     val (app, icon) = appOf(last?.takeIf { it.running }?.pkg)
-    val open = { MainDisplay.start(ctx, Intent(ctx, FullscreenActivity::class.java)) }
+    val appCtx = ctx.applicationContext
+    val open = { Surface.openLive(appCtx) }
     val picture = @Composable { m: Modifier ->
         Box(m.aspectRatio(ratio).glowBorder(if (live) mode else Mode.IDLE, 16.dp, pad = 5.dp).clickable(enabled = s.displayId != null) { open() }) {
             if (s.displayId != null) ScreenThumb(s.ownerSessionId ?: "default", Modifier.fillMaxSize(), 16.dp)
@@ -315,9 +316,16 @@ private fun StageActions(s: BackgroundOperation.State, live: Boolean, open: () -
     if (picking) AppPickerDialog(onDismiss = { picking = false }) { a ->
         picking = false
         host.say(tr(S.overview_opening_on_the_background_screen, a.label))
+        val appCtx = ctx.applicationContext
         Thread({
-            com.kilon.agentvscreen.core.ManualScreen.open(ctx.applicationContext, a.pkg)
-                .onSuccess { host.say(it); open() }.onFailure { host.say(it.message ?: tr(S.overview_could_not_open_it)) }
+            com.kilon.agentvscreen.core.ManualScreen.open(appCtx, a.pkg)
+                .onSuccess { msg ->
+                    host.say(msg)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        if (BackgroundOperation.state.value.displayId != null) Surface.openLive(appCtx)
+                    }
+                }
+                .onFailure { host.say(it.message ?: tr(S.overview_could_not_open_it)) }
         }, "vscreen-manual-open").apply { isDaemon = true }.start()
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -150,6 +150,7 @@ sealed interface Route : NavKey {
     @Serializable data object Sound : Route
     @Serializable data object Log : Route
     @Serializable data object Diag : Route
+    @Serializable data object Feedback : Route
     @Serializable data object Help : Route
     @Serializable data class Task(val id: Long) : Route
 }
@@ -294,6 +295,7 @@ fun AppRoot(host: AppHost, firstPage: Route?, snack: SnackbarHostState, firstTab
                 entry<Route.Sound>(swipeDismiss = swipe) { SoundPage() }
                 entry<Route.Log>(swipeDismiss = swipe) { LogPage() }
                 entry<Route.Diag>(swipeDismiss = swipe) { DiagPage() }
+                entry<Route.Feedback>(swipeDismiss = swipe) { FeedbackPage() }
                 entry<Route.Help>(swipeDismiss = swipe) { HelpPage() }
                 entry<Route.Task>(swipeDismiss = swipe) { r -> TaskPage(r.id) }
             }

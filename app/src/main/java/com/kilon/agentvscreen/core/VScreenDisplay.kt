@@ -1501,7 +1501,7 @@ class VScreenDisplay private constructor(
                 AppLogger.info(TAG, "created shell display ${d.displayId} ${width}x$height@$dpi flags=${r.flags} trusted=${r.trusted} gen=$gen")
                 return Result.success(d)
             }
-            lastRemoteError = remote.exceptionOrNull()?.message ?: "unknown"
+            lastRemoteError = remote.exceptionOrNull()?.techMessage() ?: "unknown"
             AppLogger.warning(TAG, "shell display unavailable ($lastRemoteError); falling back to an app-owned display")
             fun attempt(flags: Int): VirtualDisplay? = runCatching {
                 dm.createVirtualDisplay(name, width, height, dpi, reader.surface, flags, null, Handler(thread.looper))

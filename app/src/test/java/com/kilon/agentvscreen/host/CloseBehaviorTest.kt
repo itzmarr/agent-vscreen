@@ -20,6 +20,9 @@ class CloseBehaviorTest {
 
     @Before fun setUp() {
         AppLogger.init(app)
+        com.kilon.agentvscreen.api.ApiConfig.init(app)
+        com.kilon.agentvscreen.core.BackgroundOperation.init(app)
+        CloseBehavior.clearInternalTaskRemovalForTest()
         Prefs.setBlocked(app, false)
         Prefs.setServiceOn(app, true)
         CloseBehavior.setExcludeFromRecents(app, false)
@@ -83,5 +86,27 @@ class CloseBehaviorTest {
         assertEquals(ServiceControl.State.BLOCKED, ServiceControl.now(app))
         assertTrue(Prefs.blocked(app))
         assertFalse(ServiceControl.wake(app, "blocked"))
+    }
+
+    @Test fun excludeFromRecentsIgnoresOsTaskRemovedAndNeverKillsActiveRun() {
+        assertTrue(CloseBehavior.shouldHandleTaskRemoved(excludeFromRecents = false, internalRemoval = false))
+        assertFalse(CloseBehavior.shouldHandleTaskRemoved(excludeFromRecents = true, internalRemoval = false))
+        assertFalse(CloseBehavior.shouldHandleTaskRemoved(excludeFromRecents = false, internalRemoval = true))
+
+        // Even with SHUTDOWN configured for Recents swipe, enabling excludeFromRecents means there is no Recents
+        // card for the user to swipe; OS pruning of the excluded task on Recents entry must be ignored.
+        Prefs.setServiceOn(app, true)
+        Prefs.setBlocked(app, false)
+        CloseBehavior.setRecentsClose(app, RecentsClose.SHUTDOWN)
+        CloseBehavior.setExcludeFromRecents(app, true)
+
+        CloseBehavior.onRecentsSwiped(app)
+        assertEquals(ServiceControl.State.ON, ServiceControl.now(app))
+        assertFalse(Prefs.blocked(app))
+
+        // Once excludeFromRecents is turned off, actual Recents swipe applies the configured policy again.
+        CloseBehavior.setExcludeFromRecents(app, false)
+        CloseBehavior.onRecentsSwiped(app)
+        assertEquals(ServiceControl.State.BLOCKED, ServiceControl.now(app))
     }
 }

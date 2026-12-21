@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity(), AppHost {
             "LOG" -> Route.Log
             "SETUP" -> Route.Setup
             "DIAG" -> Route.Diag
+            "FEEDBACK" -> Route.Feedback
             "HELP" -> Route.Help
             else -> null
         }
@@ -167,14 +168,9 @@ class MainActivity : ComponentActivity(), AppHost {
         items: List<Setup.Item>,
         request: com.kilon.agentvscreen.host.DiagRequest,
     ): com.kilon.agentvscreen.host.DiagReport {
-        val s = BackgroundOperation.state.value
         val L = com.kilon.agentvscreen.host.Liveness
-        val app = com.kilon.agentvscreen.host.DiagReport(buildList {
-            add(com.kilon.agentvscreen.host.DiagSection("app", "", buildString {
-                appendLine("Agent-VScreen ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}")
-                appendLine("service: ${if (HostService.isAlive) "running" else "stopped"} · 127.0.0.1:${ApiConfig.port}" + (HostService.server?.lastError?.let { " · error: $it" } ?: ""))
-                append("state: ${s.connection}${s.connectionError?.let { " ($it)" } ?: ""} · screen ${s.displayId ?: "none"} ${s.screenWidth}x${s.screenHeight} · ${Palette.word(modeOf(s))}")
-            }))
+        val core = com.kilon.agentvscreen.cmd.Diag.report(this@MainActivity, request)
+        val appSections = buildList {
             // 2.0.4: the setup list in full for the copy; the summary names only what is missing.
             add(com.kilon.agentvscreen.host.DiagSection("setup", "setup",
                 full = items.joinToString("\n") { "${if (it.ok) "✓" else "✗"} ${it.key}: ${it.detail}" } + "\naccessibility self-heal: ${A11yHeal.lastResult ?: "-"}",
@@ -191,7 +187,12 @@ class MainActivity : ComponentActivity(), AppHost {
                 "liveness", "background", full = L.json(includeOcr = false).toString(),
                 brief = L.brief(includeOcr = false), topics = liveTopics,
             ))
-        })
-        return app + com.kilon.agentvscreen.cmd.Diag.report(this@MainActivity, request)
+        }
+        // Keep the single canonical `head` + `auto-triage` + `crash` at the very top, then app-layer setup/liveness,
+        // then remaining core diagnostic sections (eliminating the old duplicated version/device header).
+        val leadingKeys = setOf("head", "triage", "crash")
+        val leading = core.sections.filter { it.key in leadingKeys }
+        val trailing = core.sections.filter { it.key !in leadingKeys }
+        return com.kilon.agentvscreen.host.DiagReport(leading + appSections + trailing)
     }
 }

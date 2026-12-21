@@ -737,6 +737,41 @@ detector_unavailable	ui	不可用	Unavailable	利用不可	No disponible
 event_hub_and_broadcast_to	agent	，并广播给 {0}	 and broadcast to {0}
 event_hub_queued_for_session_collect_with	agent	已放进会话 {0} 的事件队列（vscreen events 取）	Queued for session {0} (collect with vscreen events)
 event_hub_unavailable	ui	事件存储暂不可用。	Event storage is unavailable.	イベントの保存領域を利用できません。	El almacenamiento de eventos no está disponible por ahora.
+feedback_chip_battery_drain	ui	后台耗电偏快	High background battery drain	バックグラウンドの電池消費が早い	Alto consumo de batería en segundo plano
+feedback_chip_bg_stop	ui	后台运行自行停止	Stops by itself in background	バックグラウンドで勝手に止まる	Se detiene solo en segundo plano
+feedback_chip_blank_screen	ui	副屏白屏或黑屏	Blank white/black screen	副画面が白・黒画面になる	Pantalla secundaria en blanco o negro
+feedback_chip_cant_tap	ui	点不了界面	Cannot tap the screen	画面をタップできない	No se puede tocar la pantalla
+feedback_chip_heat_high	ui	待机或运行发热明显	Device gets noticeably hot	待機・動作時の発熱が大きい	El dispositivo se calienta demasiado
+feedback_chip_input_fail	ui	打字或按键无效	Typing or keys do nothing	文字入力やキー操作が効かない	Escribir o pulsar teclas no funciona
+feedback_chip_ocr_wrong	ui	识别不准或漏元素	Misreads text or misses buttons	文字認識や要素検出が不正確	Lectura de texto o botones imprecisa
+feedback_chip_open_crash	ui	打开副屏时闪退	Exits when opening screen	副画面を開くと落ちる	Se cierra al abrir la pantalla secundaria
+feedback_chip_recents_crash	ui	切最近任务或后台退出	Exits when switching to Recents	最近使ったアプリ切替で終了	Se cierra al abrir recientes
+feedback_chip_remote_fail	ui	远程或公网连不上	Remote / public access fails	リモート・外部接続できない	Falla el acceso remoto o público
+feedback_chip_shizuku_fail	ui	Shizuku 连不上或超时	Shizuku connection timed out	Shizuku 接続失敗・タイムアウト	Shizuku no conecta o agota tiempo
+feedback_chip_wake_fail	ui	按需模式无法唤起	On-demand wake fails	オンデマンド起動できない	No se despierta en modo bajo demanda
+feedback_copied_and_opened	ui	完整脱敏诊断已复制，已打开 GitHub 提交页	Full redacted diagnostics copied; opened GitHub issue page	完全な伏せ字済み診断をコピーし、GitHub 報告ページを開きました	Diagnóstico completo copiado; se abrió la página de GitHub
+feedback_diag_tools_section	ui	诊断工具	Diagnostic tools	診断ツール	Herramientas de diagnóstico
+feedback_freq_always	ui	每次必现	Every time	毎回再現	Siempre
+feedback_freq_once	ui	只遇到一次	Happened once	1回のみ	Solo una vez
+feedback_freq_sometimes	ui	偶尔出现	Sometimes	時々起きる	A veces
+feedback_issue_triage_header	ui	### 本地自动初诊⏎{0}⏎⏎	### Auto-triage⏎{0}⏎⏎	### 自動初期診断⏎{0}⏎⏎	### Diagnóstico automático local⏎{0}⏎⏎
+feedback_page_title	ui	反馈问题	Report a problem	問題を報告	Informar de un problema
+feedback_preview_diag	ui	查看即将附带的脱敏诊断	Preview redacted diagnostics	添付される伏せ字済み診断を見る	Ver diagnóstico anonimizado adjunto
+feedback_quick_chips_label	ui	常见现象（点选可快填）	Common symptoms (tap to fill)	よくある現象（タップで入力）	Síntomas frecuentes (toca para rellenar)
+feedback_scene_label	ui	涉及应用或模式（选填）	Target app or mode (optional)	対象アプリやモード（任意）	App o modo afectado (opcional)
+feedback_scene_placeholder	ui	例如：微信 / 系统设置 / 按需模式	e.g. Settings, Calculator, On-Demand	例：設定 / 電卓 / オンデマンド	p. ej., Ajustes, Calculadora, Bajo demanda
+feedback_scene_unspecified	ui	未填写	Not specified	未記入	No especificado
+feedback_section_details	ui	补充细节	Details	詳細	Detalles
+feedback_section_freq	ui	复现频率	How often it happens	再現頻度	Frecuencia
+feedback_section_topic	ui	问题类型	Problem type	問題の種類	Tipo de problema
+feedback_steps_hint_short	ui	请至少简单写几步操作（6 字以上），否则开发者很难判断怎么触发的	Please add brief reproduction steps (6+ chars) so this can actually be diagnosed	再現手順を簡単に（6文字以上）ご記入ください	Añade pasos breves de reproducción (6+ caracteres) para poder diagnosticarlo
+feedback_steps_label	ui	怎么触发的（必填）	How to reproduce (required)	再現手順（必須）	Cómo reproducirlo (obligatorio)
+feedback_steps_placeholder	ui	1. 在哪里点了什么或执行了什么操作⏎2. 预期怎样，实际发生了什么	1. What you opened or did⏎2. What you expected vs. what happened	1. 何を開いてどんな操作をしたか⏎2. 期待した動作と実際の現象	1. Qué abriste o hiciste⏎2. Qué esperabas frente a qué ocurrió
+feedback_submit_github	ui	复制完整诊断并前往 GitHub 提交	Copy full diagnostics & open GitHub	診断をコピーして GitHub へ進む	Copiar diagnóstico y abrir GitHub
+feedback_title_label	ui	一句话概括现象（必填）	One-line summary (required)	現象の一行要約（必須）	Resumen en una línea (obligatorio)
+feedback_title_placeholder	ui	例如：点不了副屏界面 / 切最近任务闪退	e.g. Cannot tap virtual screen / Exits on Recents	例：副画面をタップできない / 履歴切替で終了	p. ej., No responde al tacto / Se cierra en recientes
+feedback_triage_header	ui	本地自动初诊	Local auto-diagnosis	ローカル自動診断	Diagnóstico automático local
+feedback_triage_open_setup	ui	去首次配置排查	Open Setup to fix	初期設定で確認	Abrir configuración
 field_ambiguous	ui	有多个匹配，请选一个唯一的结果和标签。	More than one match. Choose a result and label that appear only once.	一致するものが複数あります。一つしかない結果とラベルを選んでください。	Hay varias coincidencias. Elige un resultado y una etiqueta que aparezcan una sola vez.
 field_changed	ui	页面、会话或副屏变了，或这次圈选已过期。请重新圈选。	The page, session or background screen changed, or this selection expired. Select again.	ページ、セッション、バックグラウンド画面が変わったか、この選択が期限切れです。選び直してください。	Cambió la página, la sesión o la pantalla en segundo plano, o la selección caducó. Vuelve a seleccionar.
 field_consent	ui	发送标签、结果和读取方式，不发图片和页面标识。提问的 agent 在本会话、这块副屏上 10 分钟内可以重读这一项。	Sends the label, the value and how it was read, not the picture or the page marker. The agent that asked can read this result again in this session on this background screen for 10 minutes.	ラベル、値、読み取り方法を送ります。画像やページの目印は送りません。質問したエージェントは、このセッションとバックグラウンド画面で 10 分間この結果を読み直せます。	Se envían la etiqueta, el valor y cómo se leyó, no la imagen ni el marcador de página. El agente que preguntó puede volver a leer este resultado en esta sesión y esta pantalla en segundo plano durante 10 minutos.
@@ -1426,9 +1461,7 @@ records_diagnostics_and_feedback	ui	诊断与反馈	Diagnostics and feedback	診
 records_ended	ui	已结束	ended	終了	finalizado
 records_every_agent	ui	所有 agent	Every agent	すべてのエージェント	Todos los agentes
 records_feedback	ui	反馈	feedback	フィードバック	comentarios
-records_feedback_continue	ui	继续	Continue	続ける	Continuar
-records_feedback_issue_body	ui	**问题（{1}）：** {0}⏎⏎**怎么出现的（做了什么、出现多久了、能不能重现）：**⏎⏎**诊断摘要（已脱敏，只含与这类问题相关的部分；完整诊断已复制到剪贴板，可粘贴在下面）：**	**Problem ({1}):** {0}⏎⏎**How it happened (what you did, since when, can you repeat it):**⏎⏎**Diagnostics summary (redacted, only the parts for this kind of problem; the full report is on the clipboard, paste it below):**	**問題（{1}）：** {0}⏎⏎**どうやって起きたか（何をしたか、いつからか、再現できるか）：**⏎⏎**診断の概要（伏せ字済み、この種類の問題に関係する部分のみ。完全なレポートはクリップボードにあり、下に貼り付けられます）：**	**Problema ({1}):** {0}⏎⏎**Cómo ocurrió (qué hiciste, desde cuándo, si se puede repetir):**⏎⏎**Resumen de diagnóstico (anonimizado, solo con las partes relacionadas con este tipo de problema; el diagnóstico completo se copió al portapapeles, pégalo abajo):**
-records_feedback_one_line	ui	一句话说明发生了什么	In one line, what happened	何が起きたかを一行で	Describe en una línea lo ocurrido
+records_feedback_issue_body	ui	### 问题现象（{1}）⏎{0}⏎⏎### 涉及应用或场景⏎{2}⏎⏎### 复现频率⏎{3}⏎⏎### 复现步骤⏎{4}⏎⏎{5}### 脱敏诊断摘要（完整报告已复制到剪贴板，可粘贴补充）	### Symptom ({1})⏎{0}⏎⏎### Target app / mode⏎{2}⏎⏎### Frequency⏎{3}⏎⏎### Steps to reproduce⏎{4}⏎⏎{5}### Redacted diagnostics summary (full report copied to clipboard)	### 現象（{1}）⏎{0}⏎⏎### 対象アプリ・モード⏎{2}⏎⏎### 再現頻度⏎{3}⏎⏎### 再現手順⏎{4}⏎⏎{5}### 伏せ字済み診断概要（完全レポートはクリップボードにコピー済み）	### Síntoma ({1})⏎{0}⏎⏎### App o modo afectado⏎{2}⏎⏎### Frecuencia⏎{3}⏎⏎### Pasos para reproducir⏎{4}⏎⏎{5}### Resumen de diagnóstico anonimizado (el informe completo se copió al portapapeles)
 records_feedback_privacy	ui	摘要只放与这类问题有关的诊断；地址、令牌、屏幕上的文字和其他应用的名字已去掉。提交前可以在 GitHub 页面上检查和修改。	The summary holds only the diagnostics for this kind of problem; addresses, tokens, words on the screen and other apps' names are removed. You can check and edit it on GitHub before submitting.	概要にはこの種類の問題に関係する診断だけを入れ、アドレス・トークン・画面上の文字・他のアプリ名は除いています。送信前に GitHub 上で確認・編集できます。	El resumen contiene solo el diagnóstico relacionado con este tipo de problema; se eliminan direcciones, tokens, texto de la pantalla y nombres de otras apps. Puedes revisarlo y editarlo en GitHub antes de enviarlo.
 records_feedback_topic_action	ui	操作没生效或识别不对	An action did nothing or the screen was misread	操作が効かない・画面の読み取りが違う	Una acción no tuvo efecto o la pantalla se interpretó mal
 records_feedback_topic_connect	ui	连不上或配对失败	Cannot connect or pair	接続・ペアリングできない	No se puede conectar o falló la vinculación
@@ -1445,7 +1478,7 @@ records_ocr_test_explicit	ui	用内置测试图检查两套文字识别引擎	Ch
 records_ocr_test_running	ui	正在用测试图片检查文字识别…	Testing text recognition on a sample image…	サンプル画像で文字認識をテストしています…	Probando el reconocimiento de texto con una imagen de muestra…
 records_ocr_test_thermal	ui	手机温度过高，暂不能运行自检。	The phone is too warm to run the test now.	端末の温度が高いため、現在はテストを実行できません。	La temperatura del teléfono es demasiado alta para ejecutar la prueba ahora.
 records_ocr_test_unavailable	ui	未能完成文字识别自检。	The text recognition test did not finish.	文字認識テストを完了できませんでした。	La prueba de reconocimiento de texto no se completó.
-records_opens_a_new_issue_with	ui	选好问题类型后打开新建 issue，附相关诊断的脱敏摘要；相关诊断已复制，可粘贴	Pick the kind of problem, then a new issue opens with a redacted summary. The detailed diagnostics for that topic are copied for pasting.	問題の種類を選ぶと、伏せ字済みの概要つきで新しい issue を開きます。関連する詳しい診断は貼り付け用にコピーされます。	Elige el tipo de problema y se abrirá una incidencia nueva con un resumen anonimizado. El diagnóstico detallado de ese tema se copia para pegarlo.
+records_opens_a_new_issue_with	ui	本地自动初诊 + 结构化复现引导 + 脱敏日志，快速提交有效反馈	Local auto-diagnosis, guided repro steps, and redacted logs for actionable issues	自動診断・再現ガイド・伏せ字済みログ付きで分かりやすく報告できます	Diagnóstico local, guía de reproducción y registros anonimizados para reportes útiles
 records_questions	ui	提问	Questions	質問	Preguntas
 records_refresh	ui	刷新	Refresh	更新	Actualizar
 records_report_a_problem	ui	反馈问题	Report a problem	問題を報告	Informar de un problema
@@ -1926,6 +1959,25 @@ thermal_guard_wait_for_thermal_status_below	ui	等待系统热状态降到{0}以
 thermal_mode_off	ui	关闭	Off	オフ	Desactivada
 thermal_mode_relaxed	ui	宽松	Relaxed	緩め	Flexible
 thermal_mode_standard	ui	标准	Standard	標準	Estándar
+triage_a11y_hint	ui	无障碍未开启或被系统回收时，控件识别与点击定位会明显退化。建议先在「首次配置」重新开启	Widget reading and tap targeting degrade when accessibility is disconnected. Re-enable it in Setup first	ユーザー補助が無効または停止していると、画面認識やタップ精度が低下します。初期設定で再度有効にしてください	La lectura de controles y la precisión táctil empeoran sin accesibilidad. Reactívala en Configuración
+triage_a11y_title	ui	无障碍服务未连接	Accessibility service disconnected	ユーザー補助が未接続	Servicio de accesibilidad desconectado
+triage_crash_hint	ui	已自动保存最近一次崩溃堆栈，本次提交会自动附带，便于快速定位根因	The last fatal crash stack trace was saved and will be attached automatically	直近のクラッシュスタックを保存済みです。今回の報告に自動添付されます	Se guardó el último volcado de fallo y se adjuntará automáticamente
+triage_crash_title	ui	检测到近期崩溃记录	Recent crash recorded	直近のクラッシュを検出	Fallo reciente detectado
+triage_frozen_hint	ui	系统近期冻结了后台或限制了前台服务，请在系统「应用启动管理」设为手动管理并允许后台活动	The system froze the app or blocked its foreground service. Allow unrestricted background launch in system settings	システムによりバックグラウンドが凍結または制限されています。端末の起動管理で手動管理・バックグラウンド許可を設定してください	El sistema congeló la app o bloqueó el servicio en primer plano. Permite la ejecución sin restricciones en ajustes del sistema
+triage_frozen_title	ui	系统限制了后台保活	Background execution restricted by OS	OS によるバックグラウンド制限	Ejecución en segundo plano restringida
+triage_gate_wake_hint	ui	按需模式下 Gate 唤醒应用出现失败或超时，建议检查系统自启动限制并附带日志反馈	Gate wake attempts had failures or timeouts in On-Demand mode. Check autostart restrictions and attach these logs	オンデマンド時の Gate 起動に失敗・タイムアウトがあります。自動起動制限を確認のうえログ付きでご報告ください	Hubo fallos o esperas agotadas al despertar vía Gate. Revisa el inicio automático y adjunta estos registros
+triage_gate_wake_title	ui	按需唤醒通道存在失败记录	On-demand wake failures recorded	オンデマンド起動の失敗記録あり	Fallos al despertar bajo demanda
+triage_picture_stuck_hint	ui	目标页面可能开启了防截屏保护（FLAG_SECURE）或画面源停滞，普通应用可尝试重连副屏	The current page may forbid screenshots (FLAG_SECURE) or the frame feed stalled; try reconnecting the screen	対象画面がスクショ禁止（FLAG_SECURE）か映像停止の可能性があります。再接続をお試しください	La pantalla actual puede bloquear capturas (FLAG_SECURE) o el flujo de imagen se detuvo; prueba reconectar
+triage_picture_stuck_title	ui	画面停滞或遇到防截屏页面	Frame feed stalled or secure page	画面停止または保護画面を検出	Imagen detenida o página protegida
+triage_privilege_hint	ui	当前 Shizuku / Root 未连接或未授权，大多数副屏与点击问题都由此引起，请先前往「首次配置」恢复	Shizuku / Root is not connected or authorized yet. Fix this in Setup before testing again	Shizuku / Root が未接続または未許可です。まず初期設定で復旧してから再確認してください	Shizuku / Root no está conectado ni autorizado. Repáralo primero en Configuración
+triage_privilege_title	ui	权限通道未就绪	Privileged backend not ready	権限バックエンド未準備	Canal de permisos no listo
+triage_shizuku_timeout_generic_hint	ui	Shizuku 未能按时启动副屏服务，已退回普通虚拟屏（安卓禁止其跨应用点击）。请重启 Shizuku 或在「首次配置」重连	Shizuku timed out starting the screen service and fell back to an app-owned display (Android blocks cross-app taps on it). Restart Shizuku and retry	Shizuku の副画面サービス起動がタイムアウトし、タップ不可の通常仮想画面にフォールバックしました。Shizuku を再起動して再試行してください	Shizuku agotó el tiempo al iniciar el servicio de pantalla y cayó a una pantalla sin permisos táctiles. Reinicia Shizuku y reintenta
+triage_shizuku_timeout_title	ui	副屏服务启动超时（退回无触摸权限虚拟屏）	Screen service timed out (fell back to touchless display)	副画面サービス起動タイムアウト（操作不可の仮想画面）	Servicio de pantalla agotado (pantalla sin control táctil)
+triage_shizuku_timeout_xiaomi_hint	ui	小米 / HyperOS 请在开发者选项开启「USB 调试（安全设置）」，允许 Shizuku 后台自启动并重启 Shizuku，否则副屏会退回无触摸权限模式	On Xiaomi / HyperOS, enable "USB debugging (Security settings)" in Developer Options, allow Shizuku autostart, and restart Shizuku; otherwise touch injection cannot work	Xiaomi / HyperOS では開発者向けオプションの「USBデバッグ（セキュリティ設定）」をオンにし、Shizuku の自動起動を許可して再起動してください	En Xiaomi / HyperOS activa «Depuración USB (ajustes de seguridad)» en Opciones de desarrollador, permite el inicio automático de Shizuku y reinícialo
+triage_thermal_hint	ui	设备温度偏高触发了温控限流或保护锁，待降温或在「过热保护」中调整档位后可恢复	High device temperature triggered thermal throttling or lock. Let the phone cool down or adjust Thermal Guard	端末温度の上昇によりサーマル制限または停止が作動しています。冷却後、または発熱保護設定の見直しで復旧します	La alta temperatura activó la limitación o bloqueo térmico. Deja enfriar el equipo o ajusta la protección térmica
+triage_thermal_title	ui	触发了温控保护或限流	Thermal protection active	発熱保護・制限が作動中	Protección térmica activa
+triage_watchdog_hint	ui	已自动捕获异常守护线程状态，请直接附带本次日志提交反馈	Unhealthy background watchdog state was captured and will be included in this report	異常な監視スレッドの状態を記録しました。このままログ付きでご報告ください	Se capturó el estado anómalo de los hilos de control; inclúyelo al enviar el informe
+triage_watchdog_title	ui	核心守护线程异常	Critical background loop unhealthy	重要バックグラウンド処理に異常	Hilo de control crítico anómalo
 turns_it_has_a_command_running	agent	（它有命令正在执行，执行完后再安静 {0} 才自动让出）	 (it has a command running; it gives way after {0} of quiet once that finishes)
 turns_its_last_command_ended_ago	agent	（它的上一条命令 {0}前结束，再安静 {1} 自动让出）	 (its last command ended {0} ago; it gives way after {1} more of quiet)
 turns_min_s	agent	{0} 分 {1} 秒	{0} min {1} s

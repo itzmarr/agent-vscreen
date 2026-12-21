@@ -83,6 +83,30 @@ object CloseBehavior {
     private const val K_RECENTS = "close_recents"
     private const val K_NOTIFICATION = "close_notification"
     private const val K_WINDOW = "close_overlay"
+    private const val MAIN_ACTIVITY_CLASS = "com.kilon.agentvscreen.ui.MainActivity"
+
+    @Volatile private var internalRemovalUntilMs = 0L
+
+    /** Mark that the app itself is calling `finishAndRemoveTask()` so async `onTaskRemoved` is not misread as a user swipe. */
+    internal fun markInternalTaskRemoval() {
+        internalRemovalUntilMs = android.os.SystemClock.uptimeMillis() + 1_500L
+    }
+
+    internal fun clearInternalTaskRemovalForTest() {
+        internalRemovalUntilMs = 0L
+    }
+
+    private fun isInternalTaskRemoval(): Boolean =
+        android.os.SystemClock.uptimeMillis() < internalRemovalUntilMs
+
+    /**
+     * Whether `HostService.onTaskRemoved` represents an actual user Recents-card swipe.
+     * When [excludeFromRecents] is enabled, MainActivity has no Recents card for the user to swipe;
+     * OEM Recents (e.g. Honor MagicOS) may prune the excluded task as soon as the user swipes up into Recents,
+     * which MUST NEVER trigger [onRecentsSwiped] and kill an active/launching run.
+     */
+    internal fun shouldHandleTaskRemoved(excludeFromRecents: Boolean, internalRemoval: Boolean = false): Boolean =
+        !excludeFromRecents && !internalRemoval
 
     private val _snapshot = MutableStateFlow(Snapshot())
     val snapshot: StateFlow<Snapshot> = _snapshot.asStateFlow()
@@ -125,11 +149,17 @@ object CloseBehavior {
         load(ctx)
     }
 
-    /** Apply Issue #145 `excludeFromRecents` dynamically to every active app task without killing the service. */
+    /** Apply Issue #145 `excludeFromRecents` dynamically to MainActivity's task only (never touching secondary excluded pages). */
     fun applyExcludeFromRecents(ctx: Context, exclude: Boolean = excludeFromRecents(ctx)) {
         runCatching {
+            val actTaskId = (ctx as? android.app.Activity)?.taskId
             ctx.getSystemService(ActivityManager::class.java)?.appTasks?.forEach { task ->
-                runCatching { task.setExcludeFromRecents(exclude) }
+                runCatching {
+                    val info = task.taskInfo
+                    val base = info?.baseActivity?.className ?: info?.baseIntent?.component?.className
+                    val isMain = base == MAIN_ACTIVITY_CLASS || (base == null && actTaskId != null && info?.taskId == actTaskId)
+                    if (isMain) task.setExcludeFromRecents(exclude)
+                }
             }
         }
     }
@@ -168,8 +198,12 @@ object CloseBehavior {
 
     fun onRecentsSwiped(ctx: Context) {
         val app = ctx.applicationContext
-        val mode = ServiceControl.now(app)
         val snap = load(app)
+        if (!shouldHandleTaskRemoved(snap.excludeFromRecents, isInternalTaskRemoval())) {
+            AppLogger.info("CloseBehavior", "ignoring onTaskRemoved (excludeFromRecents=${snap.excludeFromRecents})")
+            return
+        }
+        val mode = ServiceControl.now(app)
         val action = resolveRecents(mode, snap.recents)
         AppLogger.info("CloseBehavior", "recents swiped (mode=$mode, pref=${snap.recents} -> $action)")
         when (action) {

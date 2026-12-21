@@ -115,9 +115,10 @@ object ServiceControl {
     private fun removeBackgroundTaskCardIfUnseen(app: Context) {
         if (AppFront.visible) return
         runCatching {
-            app.getSystemService(android.app.ActivityManager::class.java)?.appTasks?.forEach { t ->
-                runCatching { t.finishAndRemoveTask() }
-            }
+            val tasks = app.getSystemService(android.app.ActivityManager::class.java)?.appTasks.orEmpty()
+            if (tasks.isEmpty()) return
+            CloseBehavior.markInternalTaskRemoval()
+            tasks.forEach { t -> runCatching { t.finishAndRemoveTask() } }
         }
     }
 
