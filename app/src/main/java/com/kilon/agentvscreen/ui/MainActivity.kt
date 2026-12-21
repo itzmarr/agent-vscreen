@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity(), AppHost {
             "PUBLIC" -> Route.PublicAccess
             "SECURITY" -> Route.Security
             "FLOATING", "FLOATING_WINDOW" -> Route.FloatingWindow
+            "LIFECYCLE", "CLOSE_BEHAVIOR" -> Route.Lifecycle
             "TOKENS" -> Route.Tokens
             "CONNECTION_STATUS" -> Route.ConnectionStatus
             "RULES", "PERMS" -> Route.Rules
@@ -68,6 +69,8 @@ class MainActivity : ComponentActivity(), AppHost {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (MainDisplay.moved(this)) return
+        com.kilon.agentvscreen.host.CloseBehavior.load(this)
+        com.kilon.agentvscreen.host.CloseBehavior.applyExcludeFromRecents(this)
         val page = intent?.getStringExtra(EXTRA_PAGE)
         val pack = takePack(intent)
         setContent { AvsTheme { AppRoot(this, if (pack) Route.KeptShare else routeOf(page)?.takeIf { it != Route.Connect }, snack, if (pack) 0 else tabOf(page)) } }
@@ -91,12 +94,14 @@ class MainActivity : ComponentActivity(), AppHost {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        com.kilon.agentvscreen.host.CloseBehavior.applyExcludeFromRecents(this)
         if (takePack(intent)) { pageRequests.value = System.nanoTime() to "KEPT"; return }
         intent.getStringExtra(EXTRA_PAGE)?.let { pageRequests.value = System.nanoTime() to it }
     }
 
     override fun onResume() {
         super.onResume()
+        com.kilon.agentvscreen.host.CloseBehavior.applyExcludeFromRecents(this)
         // In front now, so a foreground service may start: repair a start the system refused in the background,
         // and retry a port that was taken.
         if (Prefs.serviceOn(this)) HostService.start(this)

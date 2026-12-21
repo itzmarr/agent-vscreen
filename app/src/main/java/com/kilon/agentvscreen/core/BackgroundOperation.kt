@@ -799,6 +799,21 @@ object BackgroundOperation {
         if (_state.value.ownerSessionId == sessionId) { Control.bump(); releaseScreen(tr(S.background_operation_you_closed_the_screen)) }
     }
 
+    /**
+     * End the active background-screen run (whether manual or agent-owned) cleanly without disabling the service:
+     * releases the virtual screen, clears any hidden-window or user-stop state, and leaves the engine ready for the
+     * next command or manual launch.
+     */
+    fun endCurrentRun(reason: String = tr(S.background_operation_you_closed_the_screen)) {
+        val owner = _state.value.ownerSessionId
+        _state.update { it.copy(windowHidden = false, userStopped = false, stoppedAt = 0L) }
+        if (owner != null && ManualScreen.isManual(owner)) {
+            ManualScreen.end { Control.bump(); releaseScreen(reason) }
+            return
+        }
+        stopAndRelease(reason)
+    }
+
     /** 1.4.2-beta4: the user holds [sessionId]'s screen right now (for replies that must not say otherwise). */
     fun heldByUser(sessionId: String?): Boolean = sessionId != null && _state.value.takeoverSessionId == sessionId
 

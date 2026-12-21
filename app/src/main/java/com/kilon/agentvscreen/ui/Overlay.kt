@@ -315,8 +315,10 @@ object Overlay {
             ctx?.let { android.widget.Toast.makeText(it, tr(S.overlay_docked_to_the_edge_teaching), android.widget.Toast.LENGTH_SHORT).show() }
             return
         }
-        val msg = BackgroundOperation.closeWindow()
-        ctx?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_LONG).show() }
+        val c = ctx
+        val msg = if (c != null) com.kilon.agentvscreen.host.CloseBehavior.onOverlayClose(c)
+            else BackgroundOperation.closeWindow()
+        c?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_LONG).show() }
     }
 
     /** The accessibility service came or went: move the window to the better host. Main thread. */
@@ -1092,7 +1094,14 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
                 }
                 Row(Modifier.align(Alignment.TopEnd).padding(end = (5 * mk).dp, top = (5 * mk).dp), horizontalArrangement = Arrangement.spacedBy((4 * mk).dp)) {
                     RoundBtn(Icons.Filled.Fullscreen, tr(S.overlay_full_screen), chip, chipFg, chipBorder, mk) { Overlay.openFull() }
-                    RoundBtn(Icons.Filled.Close, if (mode == Mode.ACTING || mode == Mode.STANDBY || mode == Mode.TAKEOVER) tr(S.overlay_hide_window) else tr(S.fullscreen_activity_close_screen), chip, chipFg, chipBorder, mk) { Overlay.closeTapped() }
+                    val closeSnap by com.kilon.agentvscreen.host.CloseBehavior.snapshot.collectAsState()
+                    val closeDesc = when (closeSnap.overlay) {
+                        com.kilon.agentvscreen.host.CloseBehavior.OverlayClose.HIDE_WINDOW ->
+                            if (mode == Mode.ACTING || mode == Mode.STANDBY || mode == Mode.TAKEOVER) tr(S.overlay_hide_window) else tr(S.fullscreen_activity_close_screen)
+                        com.kilon.agentvscreen.host.CloseBehavior.OverlayClose.SHUTDOWN -> tr(S.close_behavior_verb_shutdown)
+                        com.kilon.agentvscreen.host.CloseBehavior.OverlayClose.END_RUN -> tr(S.close_behavior_verb_end_run)
+                    }
+                    RoundBtn(Icons.Filled.Close, closeDesc, chip, chipFg, chipBorder, mk) { Overlay.closeTapped() }
                 }
                 if (action != null) {
                     val dark = action.second == Palette.takeover
@@ -1178,7 +1187,14 @@ internal fun OverlayContent(fixed: BackgroundOperation.State? = null, picture: (
             Row(Modifier.align(Alignment.TopEnd).padding(end = (7 * k).dp, top = (7 * k).dp), horizontalArrangement = Arrangement.spacedBy((5 * k).dp)) {
                 // 1.4.0-beta13 (test L2: the bare ↗ was not read as "full screen"): the standard full screen mark, named.
                 RoundBtn(Icons.Filled.Fullscreen, tr(S.overlay_full_screen), chip, chipFg, chipBorder, k) { Overlay.openFull() }
-                RoundBtn(Icons.Filled.Close, if (mode == Mode.ACTING || mode == Mode.STANDBY || mode == Mode.TAKEOVER) tr(S.overlay_hide_window) else tr(S.fullscreen_activity_close_screen),
+                val closeSnap by com.kilon.agentvscreen.host.CloseBehavior.snapshot.collectAsState()
+                val closeDesc = when (closeSnap.overlay) {
+                    com.kilon.agentvscreen.host.CloseBehavior.OverlayClose.HIDE_WINDOW ->
+                        if (mode == Mode.ACTING || mode == Mode.STANDBY || mode == Mode.TAKEOVER) tr(S.overlay_hide_window) else tr(S.fullscreen_activity_close_screen)
+                    com.kilon.agentvscreen.host.CloseBehavior.OverlayClose.SHUTDOWN -> tr(S.close_behavior_verb_shutdown)
+                    com.kilon.agentvscreen.host.CloseBehavior.OverlayClose.END_RUN -> tr(S.close_behavior_verb_end_run)
+                }
+                RoundBtn(Icons.Filled.Close, closeDesc,
                     chip, chipFg, chipBorder, k) { Overlay.closeTapped() }
             }
 

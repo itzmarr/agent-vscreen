@@ -516,7 +516,7 @@ class FullscreenActivity : PageActivity() {
                     recording || prepId != null -> {} // ended with 完成 / 不教 on the strip, not by closing the screen
                     mode == Mode.ACTING || mode == Mode.STANDBY -> Pill(tr(S.fullscreen_activity_stop_agent), Icons.Filled.Stop, Palette.stopped, Color.White) { BackgroundOperation.userStop() }
                     else -> Circle(Icons.Filled.Close, tr(S.fullscreen_activity_close_screen), topBtnBg, topBtnFg, cs.dividerLine) {
-                        BackgroundOperation.userRelease(session); back()
+                        com.kilon.agentvscreen.host.CloseBehavior.onFullscreenClose(applicationContext, session); back()
                     }
                 }
             }

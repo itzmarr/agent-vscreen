@@ -619,6 +619,7 @@ private fun NextCard(kind: String, big: String, what: String, onClick: () -> Uni
 private fun ShieldSheet(show: Boolean, close: () -> Unit) {
     val ctx = LocalContext.current
     val app = LocalApp.current
+    val nav = LocalNav.current
     val host = LocalHost.current
     val st = remember(show, app.tick) { if (show) com.kilon.agentvscreen.host.ThermalGuard.sampleNow(); ServiceControl.now(ctx) }
     val awake by HostService.alive.collectWhileVisible(HostService.isAlive)
@@ -649,6 +650,11 @@ private fun ShieldSheet(show: Boolean, close: () -> Unit) {
             ServiceChoice(Icons.Filled.Block, tr(S.overview_off),
                 tr(S.overview_everything_stops_including_public_and),
                 st == ServiceControl.State.BLOCKED, danger = true) { pick(ServiceControl.State.BLOCKED) }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterEnd) {
+                LinkButton(compact = true, onClick = { close(); nav.go(Route.Lifecycle) }) {
+                    Text(tr(S.close_behavior_shield_link), fontSize = 13.sp)
+                }
+            }
             HostService.server?.lastError?.let { e -> Note(e, Palette.stopped, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
             if (HostService.server?.lastError == null) HostService.server?.portNote?.let { n -> Note(n, MiuixTheme.colorScheme.onSurfaceVariantSummary, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
         }

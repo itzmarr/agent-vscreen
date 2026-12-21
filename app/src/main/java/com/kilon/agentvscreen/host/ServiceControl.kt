@@ -71,15 +71,39 @@ object ServiceControl {
         AppLogger.info("ServiceControl", "on: $why")
     }
 
-    /** Out of the shade and the background; still woken by whatever needs it. */
+    /** Out of the shade and the background; still woken by whatever needs it (local Gate + booked Wake alarms). */
     fun hide(ctx: Context, why: String) {
         if (ThermalGuard.locked) return
-        Prefs.setServiceOn(ctx, false); Prefs.setBlocked(ctx, false)
-        HostService.ensureServer(ctx)
-        BackgroundOperation.stopAndRelease(tr(S.service_control_service_set_to_on_demand))
-        HostService.stop(ctx)
-        now(ctx)
+        val app = ctx.applicationContext
+        Prefs.setServiceOn(app, false); Prefs.setBlocked(app, false)
+        BackgroundOperation.endCurrentRun(tr(S.service_control_service_set_to_on_demand))
+        HostService.ensureServer(app)
+        runCatching { Wake.arm(app) }
+        val wasAlive = HostService.isAlive
+        HostService.stop(app)
+        now(app)
+        if (!wasAlive) sleptOnDemand(app)
         AppLogger.info("ServiceControl", "hidden: $why")
+    }
+
+    /**
+     * End the current active run while preserving the user's chosen service mode:
+     * - In On-Demand (`HIDDEN`): releases the virtual screen and stops `HostService` immediately (leaving Gate on
+     *   the local port and all booked [Wake] alarms intact so the next command or schedule wakes smoothly).
+     * - In Always-On (`ON`): releases the current screen/run and returns to standby with `HostService` still ready.
+     */
+    fun endRun(ctx: Context, why: String) {
+        val app = ctx.applicationContext
+        val mode = now(app)
+        BackgroundOperation.endCurrentRun(tr(S.background_operation_you_closed_the_screen))
+        if (mode == State.HIDDEN) {
+            HostService.ensureServer(app)
+            runCatching { Wake.arm(app) }
+            val wasAlive = HostService.isAlive
+            HostService.stop(app)
+            if (!wasAlive) sleptOnDemand(app)
+        }
+        AppLogger.info("ServiceControl", "endRun($mode): $why")
     }
 
     /**

@@ -341,6 +341,42 @@ cli_connect_unreachable	cli	无法连接手机，未检查授权。请检查服�
 cli_connect_unsigned	cli	服务器已接受令牌，但未验证响应签名。	The server accepted the token, but the response was not verified by signature.	サーバーはトークンを受理しましたが、応答署名は確認していません。	El servidor aceptó el token, pero no se verificó la firma de la respuesta.
 cli_connect_user_stopped	cli	agent 已被用户停止，请在手机上查看。	The user stopped the agent. Check it on the phone.	ユーザーがエージェントを停止しました。端末で確認してください。	El usuario detuvo el agente. Revísalo en el teléfono.
 cli_connect_verification_no_write	cli	严格安装验证未通过，未替换现有文件。	Strict installation verification failed. Existing files were not replaced.	厳密なインストールの確認に失敗しました。既存ファイルは置き換えていません。	Falló la verificación de la instalación estricta. No se reemplazaron los archivos existentes.
+close_behavior_entry_summary	ui	最近任务隐藏、划掉卡片、通知栏与悬浮窗关闭动作	Hide from recents, swipe, notification and window close actions	履歴非表示・タスク削除・通知・小窓の閉じる動作	Ocultar en recientes y acciones al cerrar
+close_behavior_exclude_recents_summary	ui	应用卡片不出现在最近任务列表中，后台服务照常运行，防止误划清理（需打开时从桌面或通知栏进入）	Keep the app card out of Recents while background service runs normally (reopen from launcher or notification)	アプリのカードを履歴に表示せず、バックグラウンドサービスを維持します（ホームや通知から再表示）	Oculta la tarjeta en Recientes mientras el servicio sigue activo (abre desde el lanzador o la notificación)
+close_behavior_exclude_recents_title	ui	从最近任务中隐藏	Hide from recents	最近のアプリに表示しない	Ocultar de recientes
+close_behavior_full_end_run	ui	关闭副屏（按需模式同步休眠）（推荐）	Close screen & sleep if On-Demand (recommended)	副画面を閉じる（オンデマンド時は即待機・推奨）	Cerrar pantalla y reposar en Bajo demanda (recomendado)
+close_behavior_full_release_only	ui	仅关闭当前副屏	Close current screen only	現在の副画面だけ閉じる	Solo cerrar pantalla actual
+close_behavior_full_summary	ui	控制全屏查看副屏时点击右上角关闭键后的收尾方式	What happens when tapping × in fullscreen background screen view	全画面表示の右上 × を押した時の動作	Qué ocurre al pulsar × en pantalla completa
+close_behavior_full_title	ui	全屏副屏点击 × 时	Fullscreen screen × button	全画面の × ボタン	Botón × de pantalla completa
+close_behavior_note_auto	ui	跟随运行模式（推荐）	Follow service mode (recommended)	動作モードに合わせる（推奨）	Seguir modo del servicio (recomendado)
+close_behavior_note_btn_end_run	ui	结束本次	End run	今回を終了	Finalizar
+close_behavior_note_btn_sleep	ui	按需休眠	Sleep	待機へ	Reposo
+close_behavior_note_btn_sleep_remote	ui	休眠（远程离线）	Sleep (remote off)	待機（遠隔オフ）	Reposo (remoto off)
+close_behavior_note_summary	ui	默认按需模式结束本次唤醒、常开模式切到按需休眠，保留下次唤起与预约	Default: ends run in On-Demand, sleeps to On-Demand in Always-On; keeps wake & schedules	既定：オンデマンド時は今回を終了、常時オン時はオンデマンド待機へ移行	Por defecto: finaliza en Bajo demanda o pasa a reposo manteniendo horarios
+close_behavior_note_title	ui	通知栏点击关闭时	Notification close button	通知の閉じるボタン	Botón cerrar de la notificación
+close_behavior_overlay_end_run	ui	结束本次运行（推荐）	End current run (recommended)	今回の実行を終了（推奨）	Finalizar ejecución actual (recomendado)
+close_behavior_overlay_hide	ui	仅隐藏悬浮窗（AI 后台继续）	Hide window only (AI keeps working)	小窓だけ隠す（AIは継続）	Solo ocultar ventana (IA continúa)
+close_behavior_overlay_summary	ui	默认结束本次副屏运行并回待命/休眠，不再偷偷留在后台继续跑	Default: ends current run and returns to standby/sleep instead of hiding in background	既定：今回の副画面実行を終了して待機します（裏で動かし続けません）	Por defecto: finaliza la ejecución actual en lugar de ocultarse en segundo plano
+close_behavior_overlay_title	ui	悬浮窗点击 × 时	Floating window × button	小窓の × ボタン	Botón × de la ventana flotante
+close_behavior_preview_hidden	ui	不显示在最近任务	Hidden from Recents	履歴に非表示	Oculto en Recientes
+close_behavior_recents_auto	ui	跟随运行模式（推荐）	Follow service mode (recommended)	動作モードに合わせる（推奨）	Seguir modo del servicio (recomendado)
+close_behavior_recents_hidden_note	ui	当前已从最近任务隐藏；关闭上方开关后此选项生效	Currently hidden from Recents; takes effect if you show it again	現在は履歴から非表示です。上の設定をオフにすると有効になります	Oculto en Recientes; se aplica si vuelves a mostrarlo
+close_behavior_recents_summary	ui	默认在按需模式下结束本次运行并休眠，在常开模式下保持后台运行	Default: ends current run and sleeps in On-Demand mode; keeps running in Always-On mode	既定：オンデマンド時は今回の実行を終了して待機、常時オン時は継続	Por defecto: termina la ejecución y reposa en Bajo demanda; sigue en Siempre activo
+close_behavior_recents_title	ui	划掉最近任务卡片时	When swiped from Recents	履歴からスワイプした時	Al deslizar en Recientes
+close_behavior_section_actions	ui	各入口关闭键行为	Close button actions	各画面の閉じるボタン	Acciones de botones de cierre
+close_behavior_section_preview	ui	当前生效预览 · {0}	Active preview · {0}	現在の有効動作 · {0}	Vista previa actual · {0}
+close_behavior_section_recents	ui	最近任务	Recents	最近のアプリ	Recientes
+close_behavior_shield_link	ui	自定义关闭与最近任务行为 ›	Customize close & recents behavior ›	終了・履歴表示の挙動を設定 ›	Personalizar cierre y recientes ›
+close_behavior_summary_hidden_from_recents	ui	已从最近任务中隐藏 · 自定义各入口关闭行为	Hidden from recents · customize close actions	履歴から非表示中 · 各ボタンの閉じる動作を設定	Oculto en recientes · personalizar cierre
+close_behavior_toast_ended_and_sleeping	ui	已结束本次运行并休眠，下次仍可按需唤起	Ended and sleeping; ready for next on-demand wake	実行を終了して待機しました（次回も自動起動可）	Finalizado y en reposo; listo para despertar bajo demanda
+close_behavior_toast_run_ended	ui	已结束本次副屏运行	Current background run ended	今回の副画面実行を終了しました	Ejecución actual finalizada
+close_behavior_toast_service_off	ui	服务已彻底关闭	Service shut down	サービスを完全終了しました	Servicio apagado
+close_behavior_verb_end_run	ui	结束本次运行	End current run	今回の実行を終了	Finalizar ejecución actual
+close_behavior_verb_hide_window	ui	仅隐藏悬浮窗	Hide floating window only	小窓のみ非表示	Solo ocultar ventana
+close_behavior_verb_keep_running	ui	后台继续运行	Keep running in background	バックグラウンド継続	Seguir en segundo plano
+close_behavior_verb_shutdown	ui	彻底关闭服务	Shut down service	サービスを完全終了	Apagar servicio
+close_behavior_verb_sleep_on_demand	ui	切到按需休眠	Sleep on demand	オンデマンド待機へ	Pasar a reposo bajo demanda
+close_behavior_wake_guarantee	ui	说明：「结束本次运行」与「切到按需休眠」均保留本机端口唤醒与全部预约闹钟，下次命令或定时到达时仍可自动拉起；只有选择「彻底关闭服务」才会停用所有唤醒与预约。	Note: 'End current run' and 'Sleep on demand' both keep local wake and scheduled alarms active. Only 'Shut down service' disables all automatic wakes and schedules.	補足：「今回の実行を終了」「オンデマンド待機」はどちらも起動待機と予約アラームを維持します。「サービスを完全終了」を選んだ場合のみすべて停止します。	Nota: «Finalizar ejecución actual» y «Reposo bajo demanda» mantienen activos el despertar local y los horarios. Solo «Apagar servicio» detiene todo.
 cloudflared_a_waf_bot_protection_or	ui	这个域名上的 WAF、机器人防护或 Access 规则拦下了访问。为这个子域名关闭“机器人对抗模式”等防护，或单独放行。	A WAF, bot protection or Access rule on this hostname blocked it. Turn off Bot Fight Mode and similar protection for this subdomain, or allow it.	このホスト名の WAF、ボット対策、Access ルールにブロックされました。このサブドメインの Bot Fight Mode などの保護をオフにするか、許可してください。	Una regla de WAF, protección contra bots o Access de este nombre de host bloqueó el acceso. Desactiva Bot Fight Mode y otras protecciones similares para este subdominio, o permite el acceso.
 cloudflared_built_in_cloudflare_component_missing	ui	内置 Cloudflare 组件缺失（{0}）	Built-in Cloudflare component missing ({0})	内蔵 Cloudflare コンポーネントがありません（{0}）	Falta el componente integrado de Cloudflare ({0})
 cloudflared_cannot_reach_cloudflare_its_edge	ui	连不上 Cloudflare：查不到 Cloudflare 的接入地址。检查网络；开着代理 VPN 时，把 Agent-VScreen 设为直连或分流放行。	Cannot reach Cloudflare: its edge addresses could not be looked up. Check the network; with a proxy VPN on, let Agent-VScreen bypass it.	Cloudflare に接続できません：エッジのアドレスを解決できませんでした。ネットワークを確認し、プロキシ VPN がオンなら Agent-VScreen を除外してください。	No se puede conectar con Cloudflare: no se pudieron resolver sus direcciones de acceso. Revisa la red; si hay una VPN con proxy activa, configura Agent-VScreen para que la omita.
@@ -1591,6 +1627,7 @@ settings_keeps_background_screen_video_for	ui	保存副屏画面，用于回放�
 settings_language_of_replies_to_agents	ui	给 agent 的回复语言	Language of replies to agents	エージェントへの返信の言語	Idioma de las respuestas a los agentes
 settings_later	ui	稍后	Later	後で	Más tarde
 settings_left	ui	还差 {0} 项	{0} left	残り{0}	Faltan {0}
+settings_lifecycle_and_close	ui	运行与关闭行为	Lifecycle & close behavior	動作と終了の挙動	Ciclo de vida y cierre
 settings_locked_hot	ui	过热锁定	Locked (hot)	ロック（高温）	Bloqueado (sobrecalentamiento)
 settings_main_token	ui	主令牌	Main token	メイントークン	Token principal
 settings_min	ui	{0} 分钟	{0} min	{0}分	{0} min

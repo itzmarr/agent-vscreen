@@ -54,6 +54,7 @@ import com.kilon.agentvscreen.api.ApiConfig
 import com.kilon.agentvscreen.api.Tokens
 import com.kilon.agentvscreen.core.BackgroundOperation
 import com.kilon.agentvscreen.host.Audit
+import com.kilon.agentvscreen.host.CloseBehavior
 import com.kilon.agentvscreen.host.HostService
 import com.kilon.agentvscreen.host.ServiceControl
 import com.kilon.agentvscreen.host.Updates
@@ -167,6 +168,14 @@ fun SettingsTab(bottom: Dp) {
         }
 
         Group(tr(S.settings_general)) {
+            val closeSnap by com.kilon.agentvscreen.host.CloseBehavior.snapshot.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(ctx) { com.kilon.agentvscreen.host.CloseBehavior.load(ctx) }
+            ArrowPreference(
+                title = tr(S.settings_lifecycle_and_close),
+                summary = if (closeSnap.excludeFromRecents) tr(S.close_behavior_summary_hidden_from_recents)
+                    else tr(S.close_behavior_entry_summary),
+                onClick = { nav.go(Route.Lifecycle) },
+            )
             ArrowPreference(title = tr(S.settings_setup), endActions = {
                 Value(if (app.items.isEmpty()) "…" else if (app.allOk) tr(S.settings_ready) else tr(S.settings_left, app.left),
                     if (app.items.isNotEmpty() && !app.allOk) Palette.stopped else MiuixTheme.colorScheme.onSurfaceVariantActions)
@@ -503,7 +512,9 @@ fun SecurityPage() {
 /** 2.0.0-beta8 (K.5): Settings › Floating window — main toggle + mini-window behavior switches with "?" help. */
 @Composable
 fun FloatingWindowPage() {
+    val nav = LocalNav.current
     val s by BackgroundOperation.state.collectAsState()
+    val closeSnap by com.kilon.agentvscreen.host.CloseBehavior.snapshot.collectAsState()
     var help by remember { mutableStateOf(false) }
 
     MiuixPage(
@@ -528,6 +539,13 @@ fun FloatingWindowPage() {
                 onCheckedChange = { BackgroundOperation.setMiniTapToExpand(it) },
                 title = tr(S.settings_tap_mini_window_to_expand),
             )
+            ArrowPreference(
+                title = tr(S.close_behavior_overlay_title),
+                summary = com.kilon.agentvscreen.host.CloseBehavior.verbLabel(
+                    com.kilon.agentvscreen.host.CloseBehavior.resolveOverlay(closeSnap.overlay),
+                ),
+                onClick = { nav.go(Route.Lifecycle) },
+            )
         }
     }
 
@@ -543,6 +561,124 @@ fun FloatingWindowPage() {
                 )
             },
             confirmButton = { LinkButton(onClick = { help = false }) { Text(tr(S.connect_done)) } },
+        )
+    }
+}
+
+/**
+ * Settings › Lifecycle & close behavior:
+ * - Issue #145: Hide from Recents (`excludeFromRecents`) without stopping background service.
+ * - Unified per-entry-point close actions (Recents swipe, Notification close, Floating ×, Fullscreen ×) with
+ *   mode-aware defaults and a live effective-behavior summary for the current service mode.
+ */
+@Composable
+fun LifecyclePage() {
+    val ctx = LocalContext.current
+    val snap by CloseBehavior.snapshot.collectAsState()
+    val svcMode by ServiceControl.state.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(ctx) {
+        CloseBehavior.load(ctx)
+        ServiceControl.now(ctx)
+    }
+
+    val recentsItems = listOf(
+        tr(S.close_behavior_recents_auto),
+        tr(S.close_behavior_verb_keep_running),
+        tr(S.close_behavior_verb_end_run),
+        tr(S.close_behavior_verb_shutdown),
+    )
+    val noteItems = listOf(
+        tr(S.close_behavior_note_auto),
+        tr(S.close_behavior_verb_end_run),
+        tr(S.close_behavior_verb_sleep_on_demand),
+        tr(S.close_behavior_verb_shutdown),
+    )
+    val overlayItems = listOf(
+        tr(S.close_behavior_overlay_end_run),
+        tr(S.close_behavior_overlay_hide),
+        tr(S.close_behavior_verb_shutdown),
+    )
+    val fullItems = listOf(
+        tr(S.close_behavior_full_end_run),
+        tr(S.close_behavior_full_release_only),
+        tr(S.close_behavior_verb_shutdown),
+    )
+
+    MiuixPage(title = tr(S.settings_lifecycle_and_close)) {
+        Group(tr(S.close_behavior_section_recents)) {
+            SwitchPreference(
+                checked = snap.excludeFromRecents,
+                onCheckedChange = { CloseBehavior.setExcludeFromRecents(ctx, it) },
+                title = tr(S.close_behavior_exclude_recents_title),
+                summary = tr(S.close_behavior_exclude_recents_summary),
+            )
+            OverlayDropdownPreference(
+                items = recentsItems,
+                selectedIndex = snap.recents.ordinal,
+                title = tr(S.close_behavior_recents_title),
+                summary = if (snap.excludeFromRecents) tr(S.close_behavior_recents_hidden_note)
+                    else tr(S.close_behavior_recents_summary),
+                onSelectedIndexChange = { i -> CloseBehavior.setRecentsClose(ctx, CloseBehavior.RecentsClose.entries[i]) },
+            )
+        }
+
+        Group(tr(S.close_behavior_section_actions)) {
+            OverlayDropdownPreference(
+                items = noteItems,
+                selectedIndex = snap.notification.ordinal,
+                title = tr(S.close_behavior_note_title),
+                summary = tr(S.close_behavior_note_summary),
+                onSelectedIndexChange = { i -> CloseBehavior.setNotificationClose(ctx, CloseBehavior.NotificationClose.entries[i]) },
+            )
+            OverlayDropdownPreference(
+                items = overlayItems,
+                selectedIndex = snap.overlay.ordinal,
+                title = tr(S.close_behavior_overlay_title),
+                summary = tr(S.close_behavior_overlay_summary),
+                onSelectedIndexChange = { i -> CloseBehavior.setOverlayClose(ctx, CloseBehavior.OverlayClose.entries[i]) },
+            )
+            OverlayDropdownPreference(
+                items = fullItems,
+                selectedIndex = snap.fullscreen.ordinal,
+                title = tr(S.close_behavior_full_title),
+                summary = tr(S.close_behavior_full_summary),
+                onSelectedIndexChange = { i -> CloseBehavior.setFullscreenClose(ctx, CloseBehavior.FullscreenClose.entries[i]) },
+            )
+        }
+
+        Group(tr(S.close_behavior_section_preview, ServiceControl.title(ctx))) {
+            BasicComponent(
+                title = tr(S.close_behavior_recents_title),
+                endActions = {
+                    Value(
+                        if (snap.excludeFromRecents) tr(S.close_behavior_preview_hidden)
+                        else CloseBehavior.verbLabel(CloseBehavior.resolveRecents(svcMode, snap.recents)),
+                    )
+                },
+            )
+            BasicComponent(
+                title = tr(S.close_behavior_note_title),
+                endActions = { Value(CloseBehavior.verbLabel(CloseBehavior.resolveNotification(svcMode, snap.notification))) },
+            )
+            BasicComponent(
+                title = tr(S.close_behavior_overlay_title),
+                endActions = { Value(CloseBehavior.verbLabel(CloseBehavior.resolveOverlay(snap.overlay))) },
+            )
+            BasicComponent(
+                title = tr(S.close_behavior_full_title),
+                endActions = {
+                    Value(
+                        when (snap.fullscreen) {
+                            CloseBehavior.FullscreenClose.RELEASE_ONLY -> tr(S.close_behavior_full_release_only)
+                            else -> CloseBehavior.verbLabel(CloseBehavior.resolveFullscreen(snap.fullscreen))
+                        },
+                    )
+                },
+            )
+        }
+        Note(
+            tr(S.close_behavior_wake_guarantee),
+            modifier = Modifier.padding(horizontal = Edge.text, vertical = 6.dp),
         )
     }
 }
