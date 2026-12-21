@@ -4,28 +4,14 @@ Full release history follows newest first. See also [GitHub Releases](https://gi
 
 ## 2.1.0-beta3 (versionCode 112)
 
-Records › Routines hierarchy redesign, hardened PR #144 system-Tailscale On-Demand wake & VPN rebind, and real-device regression polish.
+First public 2.1.0 pre-release: unified native light-purple Miuix design, Hide from Recents & per-entry close policies (#145), guided diagnostics & local auto-triage, visual icon library & smart teach storyboards, and hardened system-Tailscale On-Demand wake (PR #144).
 
-- **Records › Routines directory, detail page, and bottom sheets.** Replaced sprawling inline note walls with a compact per-app directory (keeping saved queries at the top and cross-app batch selection intact), a dedicated per-app second-level Miuix page, and scrollable Miuix bottom sheets for notes, routines, habits, and queries; icons reuse `AppCatalog` off the main thread and batch deletes write once per app on IO.
-- **System Tailscale On-Demand wake & same-IP VPN rebind (hardened PR #144).** Added atomic `GATE op 7` configuration, enforced a single tailnet listener owner (`OFF / APP / GATE`), tracked actual bound ports and `ifIndex` / `NetworkHandle` rebinds, and brought Gate tailnet preface reads inside HTTP timeout and idle eviction accounting.
-- **Visual drag-box hit fallback & decoupled blank-feed probing.** Dragging around left-aligned text inside full-width headers falls back to proven OCR visual bounds without matching blank padding or altering resolver/anchor geometry; added fullscreen `UserTouch.cancel()` safety on gesture interruption and decoupled blank-screen health probes from background OCR scheduling.
-
-## 2.1.0-beta2 (versionCode 111)
-
-Consolidation and real-device polish pass over 2.1.0-beta1: unified native Miuix / dark-glass UI and removal of over-defensive false blocks.
-
-- **Unified native UI.** Deleted the standalone `FieldPicker` dialog and raw Material 3 forms: `ask --field` runs directly in the full-screen `RequestCard` (with scroll-first, undo, scrollable preview, feedback, and send-revision protection); saved queries live in Records › Routines with shared search and a translucent full-screen sheet distinguishing zero-tap refresh from multi-step runs; private query grants, revocations and privacy-safe history live on the pairing's Connect page with one-tap launch from Home.
-- **Real-app reliability & safety hardening.** Fixed `PictureFeed.secureWindowIn` bleeding main-display `FLAG_SECURE` flags into virtual-display Settings via trailing `Hiding System Alert Windows:` sections; removed whole-page refusals for search bars and partial accessibility subtrees; added vertical (`BELOW`/`ABOVE`) layouts with local competitor guards, merged single-line OCR proof, moving-region skips, clickable-row deduplication, and fail-closed in-memory revocation before journal writes.
-- **Thermal watch pause & regressions.** Thermal stops pause watches instead of discarding them and resume automatically once cooled; includes `#138` frozen-card false alarm fix, optional `args` for MCP `vscreen_keep`, `collect` uniform-list first-row preservation, and `<screen-data>` fencing across all text note paths.
-
-## 2.1.0-beta1 (versionCode 110)
-
-First 2.1.0 beta. It combines the work tried in three unpublished alphas (codes 96–98) and the fixes from their review.
-
-- **Select and read a result again.** `ask --field` lets the user select a value, its row label and a page marker on a still picture of the background screen; nothing is sent until they confirm. `look --field <id>` reads it again in the same session and background screen for 10 minutes. Missing or duplicate matches stop the read instead of guessing.
-- **Save a routine as a query.** After taking over the background screen, record up to four text-button taps, pick each page's title and the final result, and save it as a query. Refresh it by hand from the full-screen page; it never runs in the background or on a schedule and is never sent to an agent. A changed page stops the run at that step, which can be repaired on its own; earlier revisions stay available.
-- **Private queries only pairing.** A public MCP client can be paired with no screen viewing and no other actions. The user exposes one numeric query (fingerprint required), sees each request in the home page's waiting list and as a notification, and approves each run and each share on the phone. See [private queries](PRIVATE-QUERIES.md).
-- **Update order.** The beta channel offers only beta and rc builds. Within one version, alpha < beta < rc < stable, so 2.0.x installs see 2.1.0-beta1 as newer.
+- **Hide from Recents & unified close behavior (#145).** Added Hide from Recents and customizable policies for Recents swipe, notification close, and background-screen `×` under Settings › General › Running & close behavior; On-Demand `endRun` preserves local Gate wake and booked schedules, and `onTaskRemoved` is ignored when hidden from Recents so swiping into Recents during a manual launch never kills the screen.
+- **Guided feedback, local auto-diagnosis, and crash trace persistence.** Replaced the cramped feedback dialog with a native Miuix page (`Route.Feedback`) featuring passive local triage (flagging Xiaomi/HyperOS Shizuku UserService timeouts, missing permissions, OS freezes, and recent crashes before filing), synchronous scrubbed fatal-crash persistence (`CrashStore`), deduplicated diagnostic headers, and readable English internal error logs instead of `<text N>` placeholders.
+- **Per-app visual icon library, smart teach storyboards, and widened `ask --field` / `look --field`.** Save cropped visual templates for icon-only/game buttons (`tap|until|if icon:<name>`) with thumbnails in Records › Routines; routine recording preserves start & progress storyboards across `done`/`release` for initial-state verification; result selection supports 1-tap smart selection, bottom titles, and region values.
+- **Unified native Miuix UI & Records › Routines redesign.** Unified Fullscreen, Teach Review, Ask, Strong Confirm, and Floating Window into native light-purple Miuix; added uniform soft-lavender icon badges across Settings; reorganized Records › Routines into per-app pages and Miuix bottom sheets; removed dead local/private query bloat.
+- **System Tailscale On-Demand wake & same-IP VPN rebind (PR #144, thanks @issoso).** Added atomic `GATE op 7` configuration, enforced a single tailnet listener owner (`OFF / APP / GATE`), tracked actual bound ports and `ifIndex` / `NetworkHandle` rebinds, and brought Gate tailnet preface reads inside HTTP timeout and idle eviction accounting.
+- **Reliability & thermal improvements.** Manual background-screen launch wakes On-Demand mode automatically; thermal stops pause watches instead of discarding them and resume after cooldown; fixed main-display `FLAG_SECURE` bleed, API 37 RGBX frame probing, On-Demand home self-wake, and beta update ordering.
 
 ## 2.0.4 (versionCode 95)
 
