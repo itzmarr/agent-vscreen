@@ -39,7 +39,6 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.ScreenLockPortrait
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.ViewCarousel
@@ -283,13 +282,6 @@ fun SettingsTab(bottom: Dp) {
                         host.recreateForLanguage()
                     }
                 },
-            )
-            OverlayDropdownPreference(
-                items = listOf(tr(S.settings_english_recommended), tr(S.settings_same_as_the_app)),
-                selectedIndex = if (I18n.agentLang == I18n.AGENT_AUTO) 1 else 0,
-                title = tr(S.settings_language_of_replies_to_agents),
-                startAction = { SettingsIconBadge(Icons.Outlined.Translate) },
-                onSelectedIndexChange = { i -> I18n.agentLang = if (i == 1) I18n.AGENT_AUTO else I18n.AGENT_EN },
             )
             ArrowPreference(
                 title = tr(S.settings_lifecycle_and_close),

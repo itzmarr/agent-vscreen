@@ -958,7 +958,7 @@ class ApiServer(private val ctx: Context) {
             "/v2/codes" -> return langOf(r) { Resp.json(JSONObject().put("codes", JSONArray(com.kilon.agentvscreen.cmd.Codes.all.map { JSONObject().put("code", it.name).put("next", it.next.key).put("text", it.text) }))) }
             "/cli" -> { if (r.q("via") == "install") AgentLedger.installed(r.q("id")?.takeIf { id -> Tokens.list.value.any { it.id == id } } ?: Tokens.MAIN); return Resp.text(cliScript()) }
             "/skill" -> return langOf(r) { Resp.text(AgentGuide.skill()) }
-            "/memory" -> return langOf(r) { Resp.text(AgentGuide.memoryFor(when (r.q("via")) { "mcp" -> Abilities.Via.MCP; "http" -> Abilities.Via.HTTP; else -> Abilities.Via.CLI }, if (r.remote) null else ApiConfig.baseUrl) + "\n") }
+            "/memory" -> return langOf(r) { Resp.text(AgentGuide.memoryFor(when (r.q("via")) { "mcp" -> Abilities.Via.MCP; "http" -> Abilities.Via.HTTP; else -> Abilities.Via.CLI }, if (r.remote) null else ApiConfig.baseUrl, remote = r.remote) + "\n") }
             "/v2/pair/exchange" -> return langOf(r) { exchangeOnboardingCode(r) }
         }
         // 2.0.0-beta7 (7.8 #3): /mcp method check (GET/DELETE -> 405 + Allow: POST) runs BEFORE auth, shared with PublicServer.
@@ -1014,7 +1014,8 @@ class ApiServer(private val ctx: Context) {
     private fun withProof(auth: Auth, resp: Resp): Resp =
         if (auth.signed && auth.nonce != null && resp.stream == null) resp.plus(mapOf("X-VScreen-Proof" to proof(auth.token.key, auth.nonce, resp.body))) else resp
 
-    private fun <T> langOf(r: Req, block: () -> T): T = com.kilon.agentvscreen.I18n.with((r.headers["x-vscreen-lang"] ?: r.q("lang") ?: com.kilon.agentvscreen.I18n.agentDefault())?.lowercase()?.take(2), block)
+    /** All agent-facing API/MCP/CLI/HTTP replies use canonical English regardless of the app UI language. */
+    private fun <T> langOf(@Suppress("UNUSED_PARAMETER") r: Req, block: () -> T): T = com.kilon.agentvscreen.I18n.with("en", block)
     internal fun <T> withLang(r: Req, block: () -> T): T = langOf(r, block)
     internal fun notePublicCaller(r: Req) {
         requests++
@@ -1171,10 +1172,11 @@ class ApiServer(private val ctx: Context) {
         // saved its note (the app shows it to the user).
         when (argv.firstOrNull()) {
             null, "guide" -> {
+                val via = com.kilon.agentvscreen.cmd.Call.current()?.via ?: Abilities.Via.CLI
                 val topicArg = argv.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
                 if (topicArg != null) {
                     Turns.bumpTurn(session)
-                    val body = AgentGuide.topic(topicArg)
+                    val body = AgentGuide.topic(topicArg, via)
                     if (body != null) return NativeOffloadResult(0, body + "\n")
                     val avail = AgentGuide.TOPICS.joinToString(", ")
                     return NativeOffloadResult(
@@ -1183,13 +1185,12 @@ class ApiServer(private val ctx: Context) {
                         "INVALID_ARGS",
                     )
                 }
-                // 1.3 beta4: the guide says which version it is for, and whether this agent's note is older.
                 val tid = com.kilon.agentvscreen.cmd.Call.current()?.tokenId ?: "main"
                 val ack = AgentLedger.ackVersion(tid)
                 val head = "Agent-VScreen ${com.kilon.agentvscreen.BuildConfig.VERSION_NAME}" +
                     (if (ack < com.kilon.agentvscreen.BuildConfig.VERSION_CODE) tr(S.api_server_your_note_is_not_confirmed) else "") + "\n\n"
                 Turns.bumpTurn(session)
-                return NativeOffloadResult(0, head + AgentGuide.guide())
+                return NativeOffloadResult(0, head + AgentGuide.guide(via))
             }
             "remembered" -> {
                 val where = argv.drop(1).joinToString(" ").trim()
@@ -1211,9 +1212,12 @@ class ApiServer(private val ctx: Context) {
             val notice = AgentNews.notice(cur?.tokenId ?: "main", fresh, cur?.via ?: Abilities.Via.CLI, cur == null || cur.source == com.kilon.agentvscreen.cmd.Call.Source.LOCAL)
             // 2.0.0-beta11: the agent's permissions changed since its last reply (host/Permissions).
             val permNote = com.kilon.agentvscreen.host.Permissions.changeNotice(com.kilon.agentvscreen.cmd.Call.current())
-            // First call after a long silence (likely a new conversation): one line pointing at the short usage.
-            val hint = if (notice == null && fresh && argv.first() != "help")
-                tr(S.api_server_agent_vscreen_quick_usage_vscreen) else null
+            // First call after a long silence (likely a new conversation): one compact transport-matched pointer.
+            val hint = if (notice == null && fresh && argv.first() != "help") when (cur?.via ?: Abilities.Via.CLI) {
+                Abilities.Via.CLI -> tr(S.api_server_agent_vscreen_quick_usage_vscreen)
+                Abilities.Via.MCP -> tr(S.api_server_quick_usage_mcp)
+                Abilities.Via.HTTP -> tr(S.api_server_quick_usage_http)
+            } else null
             return res0.copy(output = withNotices(res0.output, listOfNotNull(notice, permNote), hint))
         }
         finally { Turns.endCommand(session, joinedTurn) }
@@ -1432,13 +1436,11 @@ class ApiServer(private val ctx: Context) {
     }
 
     private var cliCache: String? = null
-    /** 1.1.7: «中文|English» markers in the script are resolved per language. */
     private fun cliScript(): String = (cliCache ?: ctx.assets.open("cli/vscreen.sh").bufferedReader().readText().also { cliCache = it })
-        .replace(CLI_LANG) { if (com.kilon.agentvscreen.I18n.en) it.groupValues[2] else it.groupValues[1] }
+        .replace(CLI_LANG) { it.groupValues[2] }
         .replace("@@PORT@@", ApiConfig.port.toString()).replace("@@VERSION@@", cliVersion())
 
-    /** The CLI's version carries the language, so an installed client replaces itself (and its skill) when it changes. */
-    internal fun cliVersion() = "${BuildConfig.VERSION_NAME}-${com.kilon.agentvscreen.I18n.code}"
+    internal fun cliVersion() = "${BuildConfig.VERSION_NAME}-en"
 
     companion object {
         /**

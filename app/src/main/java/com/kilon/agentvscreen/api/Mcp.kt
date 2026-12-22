@@ -37,7 +37,7 @@ internal object Mcp {
 
     private fun typedTools(): List<JSONObject> = CommandSpec.commands.filterNot { it.hidden }.map { c ->
         JSONObject().put("name", PREFIX + c.name)
-            .put("description", c.description)
+            .put("description", c.toolDescription)
             .put("inputSchema", CommandSpec.inputSchema(c))
             .put("annotations", McpProtocol.toolAnnotations(c))
     }
