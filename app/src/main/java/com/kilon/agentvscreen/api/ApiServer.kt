@@ -119,7 +119,7 @@ class ApiServer(private val ctx: Context) {
      */
     fun start(port: Int) {
         if (com.kilon.agentvscreen.host.ThermalGuard.locked) return
-        val wantTail = ApiConfig.tailnet
+        val wantTail = wantSystemTailnetInGate()
         if (starting && wantedPort == port && startingTailnet == wantTail) return
         wantedPort = port
         if (!com.kilon.agentvscreen.host.Privileged.isReady()) {
@@ -171,7 +171,7 @@ class ApiServer(private val ctx: Context) {
                 if (gen != rebindGen.get() || wantedPort != port) return@synchronized
                 if (com.kilon.agentvscreen.host.Privileged.isReady()) {
                     if (usingGate && server?.isClosed == false && internalPort > 0) {
-                        val wantTail = ApiConfig.tailnet
+                        val wantTail = wantSystemTailnetInGate()
                         // Release any in-app tailnet socket BEFORE asking Gate to bind the same tailnet IP:port.
                         if (wantTail && tailOwner == TailOwner.APP) stopTailnetLocked()
                         val res = configureGateLocked(port, internalPort, wantTail)
@@ -179,7 +179,7 @@ class ApiServer(private val ctx: Context) {
                             boundPort = res.boundPort
                             lastError = null; portBusy = false; bindFailures = 0
                             portNote = if (res.boundPort == port) null else tr(S.api_server_port_is_held_so_is, port, res.boundPort)
-                            syncTailnetOwnerLocked(res.boundPort, wantTail, res.gateOwnsTail, res.gateTailAddress)
+                            syncTailnetOwnerLocked(res.boundPort, ApiConfig.tailnet, res.gateOwnsTail, res.gateTailAddress)
                             com.kilon.agentvscreen.host.Tailnet.retarget(ctx, res.boundPort)
                             onChange?.invoke()
                             AppLogger.info(TAG, "gate rebound on 127.0.0.1:${res.boundPort} -> internal 127.0.0.1:$internalPort")
@@ -268,15 +268,21 @@ class ApiServer(private val ctx: Context) {
         }
     }
 
+    private fun wantSystemTailnetInGate(): Boolean =
+        ApiConfig.tailnet && (
+            com.kilon.agentvscreen.host.ServiceControl.now(ctx) != com.kilon.agentvscreen.host.ServiceControl.State.HIDDEN ||
+                com.kilon.agentvscreen.host.CloseBehavior.onDemandSystemTailnetAllowed(ctx)
+        )
+
     private fun startWithGateOrFallbackLocked(port: Int) {
         closeLocalLocked()
-        val wantTail = ApiConfig.tailnet
-        val gateRes = bindWithGateLocked(port, wantTail)
+        val wantGateTail = wantSystemTailnetInGate()
+        val gateRes = bindWithGateLocked(port, wantGateTail)
         if (gateRes != null) {
-            syncTailnetOwnerLocked(gateRes.boundPort, wantTail, gateRes.gateOwnsTail, gateRes.gateTailAddress)
+            syncTailnetOwnerLocked(gateRes.boundPort, ApiConfig.tailnet, gateRes.gateOwnsTail, gateRes.gateTailAddress)
         } else {
             if (!bindAny(port)) retryBind(port)
-            syncTailnetOwnerLocked(boundPort.takeIf { it > 0 } ?: port, wantTail, gateOwnsTail = false, gateTailAddr = null)
+            syncTailnetOwnerLocked(boundPort.takeIf { it > 0 } ?: port, ApiConfig.tailnet, gateOwnsTail = false, gateTailAddr = null)
         }
     }
 
@@ -395,14 +401,14 @@ class ApiServer(private val ctx: Context) {
                 try { Thread.sleep(30_000) } catch (_: InterruptedException) { break }
                 synchronized(bindLock) {
                     if (server != null || wantedPort != port) return@Thread
-                    val wantTail = ApiConfig.tailnet
-                    val gateRes = bindWithGateLocked(port, wantTail)
+                    val wantGateTail = wantSystemTailnetInGate()
+                    val gateRes = bindWithGateLocked(port, wantGateTail)
                     if (gateRes != null) {
-                        syncTailnetOwnerLocked(gateRes.boundPort, wantTail, gateRes.gateOwnsTail, gateRes.gateTailAddress)
+                        syncTailnetOwnerLocked(gateRes.boundPort, ApiConfig.tailnet, gateRes.gateOwnsTail, gateRes.gateTailAddress)
                         return@Thread
                     }
                     if (bindAny(port)) {
-                        syncTailnetOwnerLocked(boundPort.takeIf { it > 0 } ?: port, wantTail, gateOwnsTail = false, gateTailAddr = null)
+                        syncTailnetOwnerLocked(boundPort.takeIf { it > 0 } ?: port, ApiConfig.tailnet, gateOwnsTail = false, gateTailAddr = null)
                         return@Thread
                     }
                 }
