@@ -132,11 +132,17 @@ internal object VScreenRemoteDisplay {
         return Result.failure(ServiceFault(tr(id, *args), tech))
     }
 
-    /** A live service binder, binding (and waiting) if needed. Never on the main thread. */
+    /** A live service binder, binding (and waiting) if needed. Never blocks the main thread on Shizuku bind. */
     private fun service(): Result<IBinder> {
         if (Privileged.via == Privileged.Via.ROOT) return RootBackend.awaitBinder()
         shizukuBinder?.takeIf { it.isBinderAlive }?.let { lastBindError = null; return Result.success(it) }
         if (!ShizukuManager.isReady()) return failBind(S.vscreen_remote_display_shizuku_not_ready)
+        // Shizuku delivers ServiceConnection.onServiceConnected on the main looper; waiting on the main thread
+        // while holding [lock] deadlocks with any background bind and triggers a HostService ANR.
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            AppLogger.warning(TAG, "refusing blocking Shizuku UserService bind on main thread")
+            return failBind(S.vscreen_remote_display_connecting_to_the_screen_service)
+        }
         synchronized(lock) {
             shizukuBinder?.takeIf { it.isBinderAlive }?.let { lastBindError = null; return Result.success(it) }
             val l = CountDownLatch(1).also { latch = it }

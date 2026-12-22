@@ -163,12 +163,20 @@ object Ngrok : PublicTunnel {
         gatePollGen++
         gatePoller?.interrupt(); gatePoller = null
         if (gateHosted) {
-            runCatching {
-                com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
-                    com.kilon.agentvscreen.core.GateTunnels.SLOT_PUBLIC, "stop",
-                )
-            }
             gateHosted = false
+            val stopCall = {
+                runCatching {
+                    com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
+                        com.kilon.agentvscreen.core.GateTunnels.SLOT_PUBLIC, "stop",
+                    )
+                }
+                Unit
+            }
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                Thread(stopCall, "vscreen-ngrok-gate-stop").apply { isDaemon = true; start() }
+            } else {
+                stopCall()
+            }
             AppLogger.info(TAG, "stopped Gate-hosted ngrok: $why")
         }
     }

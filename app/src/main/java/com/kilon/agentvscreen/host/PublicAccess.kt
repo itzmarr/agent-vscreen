@@ -284,6 +284,26 @@ object PublicAccess {
             CloseBehavior.onDemandKeepPublicMcp(ctx) &&
             Privileged.isReady()
 
+    /** Single-threaded off-main executor for Gate public forwarder/tunnel IPC (never blocks main looper). */
+    private val gateIo = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "vscreen-public-io").apply { isDaemon = true }
+    }
+    @Volatile private var gatePublicActive = false
+
+    private fun hasPersistedGateSecret(): Boolean =
+        prefs?.getString(KEY_GATE_SECRET, null)?.isNotBlank() == true
+
+    private fun stopGatePublicOffMain() {
+        val needIpc = gatePublicActive || hasPersistedGateSecret() || com.kilon.agentvscreen.core.VScreenRemoteDisplay.isConnected()
+        gatePublicActive = false
+        if (!needIpc) return
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            gateIo.execute { runCatching { com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStopPublic() } }
+        } else {
+            runCatching { com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStopPublic() }
+        }
+    }
+
     /** Start/ensure internal [PublicServer] + Gate public wake-forwarder on [PublicServer.DEFAULT_PORT] (18785). */
     @Synchronized fun gatePublicListenPort(ctx: Context): Int? {
         if (!shouldUseGatePublic(ctx)) return null
@@ -292,6 +312,7 @@ object PublicAccess {
         val bound = com.kilon.agentvscreen.core.VScreenRemoteDisplay
             .gateConfigurePublic(PublicServer.DEFAULT_PORT, intPort)
             .getOrNull()?.takeIf { it > 0 } ?: return null
+        gatePublicActive = true
         return bound
     }
 
@@ -601,17 +622,21 @@ object PublicAccess {
     private fun startTunnel(app: Context) {
         val t = channel.tunnel ?: return
         if (shouldUseGatePublic(app)) {
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                gateIo.execute { runCatching { startTunnel(app) } }
+                return
+            }
             if (t === Cloudflared) {
                 val intPort = ensureGateCfOrigin(app)
                 val bound = if (intPort != null) {
                     com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateConfigurePublic(Cloudflared.ORIGIN_PORT, intPort).getOrNull()
                 } else null
                 if (bound != null && bound > 0 && Cloudflared.startInGate(app)) {
+                    gatePublicActive = true
                     AppLogger.info(TAG, "Cloudflare public MCP wake active on 127.0.0.1:$bound -> internal $intPort")
                     return
                 }
-                // Fallback to App-hosted if Gate is older or unavailable
-                runCatching { com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStopPublic() }
+                stopGatePublicOffMain()
                 stopCfOrigin()
             } else if (t === Ngrok) {
                 val listenPort = gatePublicListenPort(app)
@@ -619,11 +644,11 @@ object PublicAccess {
                     AppLogger.info(TAG, "ngrok public MCP wake active on 127.0.0.1:$listenPort -> internal ${server?.boundPort}")
                     return
                 }
-                runCatching { com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStopPublic() }
+                stopGatePublicOffMain()
                 stopServer()
             }
         }
-        runCatching { com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStopPublic() }
+        stopGatePublicOffMain()
         ensureServer(app)
         if (t === Cloudflared) ensureCfOrigin(app)
         t.start(app)
@@ -672,16 +697,20 @@ object PublicAccess {
         }
         if (enabled && ApiConfig.tailnetControlUrl == null && ApiConfig.tailnetMode == Tailnet.Mode.BUILTIN) {
             if (shouldUseGatePublic(app)) {
-                gatePublicListenPort(app)
+                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                    gateIo.execute { runCatching { gatePublicListenPort(app) } }
+                } else {
+                    gatePublicListenPort(app)
+                }
             } else {
-                runCatching { com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStopPublic() }
+                stopGatePublicOffMain()
                 ensureServer(app)
             }
             showOngoingNotification(app)
         } else {
             if (enabled) disable(app, "tailnet_unavailable")
             else {
-                runCatching { com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStopPublic() }
+                stopGatePublicOffMain()
                 stopServer()
                 cancelOngoingNotification(app)
             }
@@ -707,7 +736,7 @@ object PublicAccess {
     fun stopAllIncludingGate(ctx: Context, why: String) {
         val app = ctx.applicationContext
         stopTunnels(why)
-        runCatching { com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateStopPublic() }
+        stopGatePublicOffMain()
         stopServer()
         clearGateSecret()
         cancelOngoingNotification(app)
@@ -932,6 +961,7 @@ object PublicAccess {
 
     internal fun resetForTests() {
         stopServer()
+        gatePublicActive = false
         _enabled.value = false
         savedConsentVersion = 0
         _riskConsentAccepted.value = false

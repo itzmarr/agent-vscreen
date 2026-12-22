@@ -299,11 +299,13 @@ object Tailnet {
         val seq = funnelCheckSeq.incrementAndGet()
         if (gateHosted) {
             _funnelChecking.value = true
-            val ok = com.kilon.agentvscreen.core.VScreenRemoteDisplay
-                .gateTunnelCommand(com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stdin:funnel-check $seq")
-                .getOrDefault(false)
-            if (!ok) _funnelChecking.value = false
-            return ok
+            runGateIo {
+                val ok = com.kilon.agentvscreen.core.VScreenRemoteDisplay
+                    .gateTunnelCommand(com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stdin:funnel-check $seq")
+                    .getOrDefault(false)
+                if (!ok) _funnelChecking.value = false
+            }
+            return true
         }
         val w = stdin ?: return false
         _funnelChecking.value = true
@@ -317,6 +319,15 @@ object Tailnet {
             _funnelChecking.value = false
             false
         }
+    }
+
+    /** Single-threaded off-main executor for Gate tunnel IPC so UI/HostService never blocks the main looper. */
+    private val gateIo = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "vscreen-tailnet-io").apply { isDaemon = true }
+    }
+
+    private fun runGateIo(block: () -> Unit) {
+        gateIo.execute { runCatching(block) }
     }
 
     @Volatile private var proc: Process? = null
@@ -358,13 +369,24 @@ object Tailnet {
         if (ApiConfig.tailnetMode == Mode.BUILTIN) {
             if (shouldUseGate(app)) {
                 startInGate(app)
+            } else if (gateHosted || persistedSecret != null) {
+                // Hand back sequentially off the main thread so Gate stops BEFORE App-hosted bridge starts.
+                val g = ++gen
+                wanted = true
+                runGateIo {
+                    handBackFromGate(app)
+                    synchronized(this) {
+                        if (wanted && gen == g && ApiConfig.tailnetMode == Mode.BUILTIN && !shouldUseGate(app)) {
+                            start(app)
+                        }
+                    }
+                }
             } else {
-                if (gateHosted) handBackFromGate(app)
                 start(app)
             }
         } else {
             if (PublicAccess.enabled && PublicAccess.channel == PublicAccess.Channel.TAILSCALE) PublicAccess.disable(app, "tailnet_mode_${ApiConfig.tailnetMode.key}")
-            stop("mode ${ApiConfig.tailnetMode}", stopGate = true)
+            stop("mode ${ApiConfig.tailnetMode}", stopGate = gateHosted || persistedSecret != null)
         }
     }
 
@@ -519,18 +541,22 @@ object Tailnet {
     }
 
     @Synchronized fun stop(why: String, stopGate: Boolean = false) {
-        if (wanted || proc != null || (stopGate && gateHosted)) AppLogger.info(TAG, "stop: $why (stopGate=$stopGate)")
+        val hadGate = gateHosted || persistedSecret != null
+        if (wanted || proc != null || (stopGate && hadGate)) AppLogger.info(TAG, "stop: $why (stopGate=$stopGate)")
         wanted = false
         gen++
         stopLocalOnly()
         if (stopGate) {
-            runCatching {
-                com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
-                    com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stop",
-                )
-            }
+            val needIpc = hadGate || com.kilon.agentvscreen.core.VScreenRemoteDisplay.isConnected()
             gateHosted = false
             clearGateSecret()
+            if (needIpc) {
+                runGateIo {
+                    com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
+                        com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stop",
+                    )
+                }
+            }
         }
         _status.value = Status()
         _funnelCheck.value = null
@@ -540,18 +566,28 @@ object Tailnet {
 
     /** Sign out of the tailnet (the node stays listed in the admin console until removed there). */
     fun logout(ctx: Context? = null) {
-        ctx?.let {
-            if (PublicAccess.enabled) PublicAccess.disable(it.applicationContext, "tailnet_logout")
-            forget(it)
-            runCatching {
-                com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelStateWipe(it.filesDir.absolutePath, stateKey())
-            }
+        val app = ctx?.applicationContext
+        val wipeKey = if (app != null) stateKey() else null
+        if (app != null) {
+            if (PublicAccess.enabled) PublicAccess.disable(app, "tailnet_logout")
+            forget(app)
         }
+        val wasGate = gateHosted
+        val hadGate = wasGate || persistedSecret != null
         clearGateSecret()
         _funnelCheck.value = null
         _funnelChecking.value = false
-        if (gateHosted) {
-            runCatching {
+        if (app != null && (hadGate || com.kilon.agentvscreen.core.VScreenRemoteDisplay.isConnected()) && wipeKey != null) {
+            runGateIo {
+                com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelStateWipe(app.filesDir.absolutePath, wipeKey)
+                if (wasGate) {
+                    com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
+                        com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stdin:logout",
+                    )
+                }
+            }
+        } else if (wasGate) {
+            runGateIo {
                 com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
                     com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stdin:logout",
                 )
@@ -564,7 +600,7 @@ object Tailnet {
     /** 1.1.7: ask the control server for a fresh login link (the bridge also does this by itself every 20 s). */
     fun login() {
         if (gateHosted) {
-            runCatching {
+            runGateIo {
                 com.kilon.agentvscreen.core.VScreenRemoteDisplay.gateTunnelCommand(
                     com.kilon.agentvscreen.core.GateTunnels.SLOT_TAILNET, "stdin:login",
                 )
