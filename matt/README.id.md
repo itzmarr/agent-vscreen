@@ -64,6 +64,10 @@ Mulai dari **Steady**. Aplikasi bank, e-wallet, dan aplikasi sensitif lain
 - [TikTok: upload video](resep/tiktok-upload.md)
 - [Skill untuk Muse](skill/SKILL.md) — pasang sebagai skill agar Hormozi
   langsung tahu cara menyambung dan aturan mainnya.
+- [Audit fitur pembanding + usulan](USULAN-FITUR.md) — pemetaan fitur APK
+  pembanding (macro, recorder, OCR, diff, scheduler, trigger, transfer file,
+  notifikasi) ke yang sudah ada, yang dilayani lapisan Muse, dan yang
+  menunggu persetujuan Matt.
 
 ## Contoh jadwal tugas berulang
 

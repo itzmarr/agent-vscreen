@@ -53,3 +53,10 @@ kerja agent; Matt bisa ambil alih/stop kapan saja.
 
 Di repo fork, folder `matt/resep/`: capcut-template.md, shopee-video.md,
 tiktok-upload.md. Ikuti resepnya tahap demi tahap termasuk hard gate-nya.
+
+Macro/recorder: `vscreen teach` merekam demonstrasi jadi segmen pakai-ulang,
+`vscreen note save` + `act "use <nama> <nilai>"` menjalankannya lagi.
+Scheduler berulang dan trigger diatur dari sisi Muse (cron/hooks) berpasangan
+dengan `vscreen schedule`/`keep`+`events`. Transfer file lewat Drive/Tailscale/
+chat, bukan endpoint bridge. Baca/balas notifikasi HP **tidak** dilakukan bridge
+(izin sensitif, menunggu persetujuan Matt) — lihat `matt/USULAN-FITUR.md`.
