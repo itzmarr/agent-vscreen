@@ -14,7 +14,7 @@ import java.util.Locale
  * language ([Strings]); code calls tr(S.<key>, values…). Agents read Chinese or English only.
  */
 object I18n {
-    enum class Lang(val key: String) { AUTO("auto"), ZH("zh"), EN("en"), JA("ja"), ES("es") }
+    enum class Lang(val key: String) { AUTO("auto"), ZH("zh"), EN("en"), JA("ja"), ES("es"), ID("id") }
 
     private var prefs: SharedPreferences? = null
     @Volatile private var cached: Lang = Lang.AUTO
@@ -52,7 +52,7 @@ object I18n {
     /** True when the app (or this thread's caller) currently speaks English. */
     val en: Boolean
         get() = forced.get() ?: when (cached) {
-            Lang.EN, Lang.JA, Lang.ES -> true
+            Lang.EN, Lang.JA, Lang.ES, Lang.ID -> true
             Lang.ZH -> false
             Lang.AUTO -> !Locale.getDefault().language.equals("zh", ignoreCase = true)
         }

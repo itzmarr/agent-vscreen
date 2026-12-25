@@ -18,6 +18,8 @@ class StringsTest {
         assertEquals("設定", tr(S.app_settings))
         I18n.choice = I18n.Lang.ES
         assertEquals("Ajustes", tr(S.app_settings))
+        I18n.choice = I18n.Lang.ID
+        assertEquals("Pengaturan", tr(S.app_settings))
     }
 
     @Test fun valuesFillInOrderAndLanguagesMayReorderThem() {
